@@ -45,11 +45,23 @@ export class Cut {
   readonly score: Score;
   readonly loopStart: number;
   readonly loopEnd: number;
+  /** The beats it goes round between. */
+  private from: number;
+  private to: number;
 
-  constructor(score: Score) {
+  constructor(score: Score, from = score.loopFrom, to = score.beats.length - 1, early = 0) {
     this.score = score;
-    this.loopStart = score.beats[score.loopFrom];
-    this.loopEnd = score.beats[score.beats.length - 1];
+    this.from = from;
+    this.to = to;
+    this.loopStart = Math.max(0, score.beats[from] - early);
+    this.loopEnd = this.loopStart + score.beats[to] - score.beats[from];
+  }
+
+  /** The same record, caught in the few beats around this position. It turns back just before a note begins. */
+  caught(position: number, beats: number): Cut {
+    const last = this.score.beats.length - 1;
+    const from = Math.min(last - beats, Math.max(0, Math.floor(this.beatAt(this.wrap(position)))));
+    return new Cut(this.score, from, from + beats, .025);
   }
 
   get span(): number {
@@ -67,7 +79,7 @@ export class Cut {
 
   /** Musicians breathe, so beats are counted along the ones they really played. */
   beatAt(position: number): number {
-    const { beats, loopFrom } = this.score;
+    const { beats } = this.score;
     const laps = this.laps(position);
     const at = position - laps * this.span;
     let low = 0;
@@ -77,7 +89,20 @@ export class Cut {
       if (beats[middle] <= at) low = middle;
       else high = middle - 1;
     }
-    return low + (at - beats[low]) / (beats[low + 1] - beats[low]) + laps * (beats.length - 1 - loopFrom);
+    return low + (at - beats[low]) / (beats[low + 1] - beats[low]) + laps * (this.to - this.from);
+  }
+
+  /** The beat of the recording that is heard at this beat, however often it went round before. */
+  heard(beat: number): number {
+    return beat < this.to ? beat : this.from + (beat - this.from) % (this.to - this.from);
+  }
+
+  /** Where a beat, or something in between two of them, is found. */
+  positionOf(beat: number): number {
+    const { beats } = this.score;
+    const heard = this.heard(beat), before = Math.max(0, Math.min(beats.length - 2, Math.floor(heard)));
+    const laps = Math.round((beat - heard) / (this.to - this.from));
+    return beats[before] + (heard - before) * (beats[before + 1] - beats[before]) + laps * this.span;
   }
 
   chordAt(position: number): Chord {
@@ -93,7 +118,7 @@ export class Cut {
     for (let lap = this.laps(from); lap <= this.laps(to); lap++) {
       hits.forEach(([time, pulse, strength, pitch], i) => {
         const position = time + lap * this.span;
-        if (position <= from || position > to || (lap && time < this.loopStart)) return;
+        if (position <= from || position > to || time >= this.loopEnd || (lap && time < this.loopStart)) return;
         found.push({
           position, pulse: PULSES[pulse], strength, pitch, place: pulse === 2 ? (i * 3 + pitch) % 8 : undefined,
         });

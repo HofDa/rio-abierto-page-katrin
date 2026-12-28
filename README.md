@@ -19,3 +19,9 @@ names them at the bottom. All of them are cut to length, looped and evened out i
 
 To change a record, run `tools/cut_record.py` with another recording. It also writes the score that the river
 and the touch sounds follow. Only use music whose licence allows commercial use and changes.
+
+## The hidden side
+
+The brass foot of the tonearm is a button (or press `B`). It turns the record over to side B, with tools to mix the
+music: beat, loop, echo, rewind, drop and a filter. Tap a tool to switch it on, or hold it for as long as you need it.
+Visitors who scratch the record get a hint. The drums are computed in `src/drums.ts`, with a pattern for each record.

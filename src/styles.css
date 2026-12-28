@@ -461,6 +461,228 @@ a:focus-visible {
 }
 
 /* =========================================================
+   The hidden side of the record. The label turns over, and the room goes dark.
+   ========================================================= */
+[data-side] .center-disc,
+[data-side] .paper {
+  transition: transform 0.24s ease-out 0.22s, visibility 0s 0.22s;
+}
+
+[data-side="b"] .center-disc,
+[data-side="b"] .paper {
+  visibility: hidden;
+  transform: scaleX(0);
+  transition: transform 0.22s ease-in, visibility 0s 0.22s;
+}
+
+[data-side="b"] .paper {
+  transform: scale(0, 1.1875);
+}
+
+.side-b {
+  --focus: #fff3d0;
+  position: absolute;
+  width: calc(var(--size) * 0.5145);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 42% 34%, #43182b, #240c18 72%);
+  box-shadow: inset 0 0 0 1.5px #dca35e;
+  /* Its square corners lie on the record, which has to stay within reach. */
+  pointer-events: none;
+  /* Holding a tool must not select its name on an iPhone. */
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  visibility: hidden;
+  transform: scaleX(0);
+  transition: transform 0.22s ease-in, visibility 0s 0.22s;
+}
+
+[data-side="b"] .side-b {
+  visibility: visible;
+  transform: none;
+  transition: transform 0.24s ease-out 0.22s, visibility 0s 0.22s;
+}
+
+.side-b svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.pad,
+.knob {
+  pointer-events: auto;
+  cursor: pointer;
+  outline: none;
+  touch-action: none;
+}
+
+.pad-face {
+  fill: color-mix(in srgb, var(--ink) 21%, #2b0f1c);
+  stroke: color-mix(in srgb, var(--ink) 21%, #2b0f1c);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  transition: fill 0.12s ease, stroke 0.12s ease;
+}
+
+.pad-name {
+  font: italic 600 15.5px var(--font-serif);
+  letter-spacing: 0.02em;
+  fill: var(--ink);
+  pointer-events: none;
+}
+
+.pad-icon {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.pad:is([aria-pressed="true"], .is-down) .pad-face {
+  fill: var(--ink);
+  stroke: var(--ink);
+}
+
+.pad:is([aria-pressed="true"], .is-down) .pad-name {
+  fill: #2b0f1c;
+}
+
+.pad:is([aria-pressed="true"], .is-down) .pad-icon {
+  stroke: #2b0f1c;
+}
+
+.pad:focus-visible .pad-face,
+.knob:focus-visible .knob-rim {
+  stroke: var(--focus);
+}
+
+.knob {
+  cursor: grab;
+}
+
+.knob.is-down {
+  cursor: grabbing;
+}
+
+.knob-track,
+.knob-swing {
+  fill: none;
+  stroke: rgb(255 241 214 / 22%);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.knob-swing {
+  stroke: var(--track-accent);
+  stroke-width: 4;
+}
+
+.knob-middle {
+  fill: var(--cream);
+}
+
+.knob-rim {
+  fill: url(#bezel-metal);
+  stroke: rgb(20 4 12 / 60%);
+  stroke-width: 1.2;
+}
+
+.knob-face g path {
+  stroke: rgb(84 34 12 / 55%);
+  stroke-width: 1;
+}
+
+.knob-top {
+  fill: #35131f;
+  stroke: rgb(84 34 12 / 70%);
+  stroke-width: 0.8;
+}
+
+.knob-mark {
+  stroke: #fff1d6;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+}
+
+.knob-name {
+  font: italic 600 14.5px var(--font-serif);
+  fill: var(--cream);
+  pointer-events: none;
+}
+
+.counts circle {
+  fill: rgb(255 241 214 / 28%);
+}
+
+.counts .is-lit {
+  fill: var(--track-accent);
+}
+
+/* The foot of the tonearm keeps the secret. Its lamp glows while something is switched on. */
+.arm-foot {
+  pointer-events: auto;
+  cursor: pointer;
+  outline: none;
+}
+
+.arm-lamp {
+  fill: none;
+  stroke: var(--track-accent);
+  stroke-width: 11;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+[data-side="b"] .arm-lamp,
+.is-mixing .arm-lamp {
+  opacity: 1;
+}
+
+.is-calling .arm-lamp {
+  animation: calling 1.1s ease-in-out 7 alternate;
+}
+
+.arm-foot:focus-visible .arm-lamp {
+  stroke: #fff3d0;
+  opacity: 1;
+}
+
+@keyframes calling {
+  to {
+    opacity: 1;
+  }
+}
+
+.club-light {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% var(--middle), rgb(30 6 22 / 55%), rgb(14 3 14 / 80%) 75%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.7s ease;
+}
+
+[data-side="b"] .club-light {
+  opacity: 1;
+}
+
+.club-light i {
+  position: absolute;
+  top: var(--middle);
+  left: 50%;
+  width: calc(var(--size) * 1.7);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--track-accent) 50%, transparent);
+  opacity: 0.25;
+}
+
+/* =========================================================
    Start, speed and sound beside the ring
    ========================================================= */
 .deck-btn {
@@ -729,6 +951,15 @@ a:focus-visible {
     transform: scale(1.06);
   }
 
+  .arm-foot:hover .arm-lamp {
+    opacity: 0.55;
+  }
+
+  .pad:not([aria-pressed="true"], .is-down):hover .pad-face {
+    fill: color-mix(in srgb, var(--ink) 34%, #2b0f1c);
+    stroke: color-mix(in srgb, var(--ink) 34%, #2b0f1c);
+  }
+
   .card-go:hover {
     background: #6d2132;
   }
@@ -764,8 +995,14 @@ a:focus-visible {
   .deck-btn,
   .paper,
   .svg-tonearm-arm,
-  .card.is-gliding {
+  .card.is-gliding,
+  [data-side] :is(.center-disc, .paper, .side-b) {
     transition: none;
+  }
+
+  .is-calling .arm-lamp {
+    animation: none;
+    opacity: 1;
   }
 }
 

@@ -1,5 +1,5 @@
 import './styles.css';
-import { SynchronizedGrooveEngine } from './audio';
+import { SynchronizedGrooveEngine, type MusicSyncState, type Tool } from './audio';
 import { Cards, type Direction, type Step } from './cards';
 import {
   CONTACT_INFO,
@@ -14,6 +14,7 @@ import {
 import { FEELINGS } from './feelings';
 import { RECORDS } from './records.ts';
 import { RingText } from './ring-text';
+import { SideB } from './side-b';
 import { Turntable } from './turntable';
 
 function detectInitialLang(): Lang {
@@ -45,6 +46,8 @@ interface Place { track: TrackId; card: number; felt?: number }
 const READING_MS = 4200;
 const LETTER_MS = 38;
 const PATIENCE_MS = 22000;
+/** Whoever has turned the record this far by hand gets a hint that it has another side. */
+const CURIOUS_TURNS = .5;
 
 class RioAbiertoTurntableApp {
   private lang: Lang = detectInitialLang();
@@ -57,6 +60,10 @@ class RioAbiertoTurntableApp {
   private asking = true;
   /** When the next card may come by itself. */
   private due = Infinity;
+  /** The hidden side of the record lies on top. */
+  private flipped = false;
+  private handTurns = 0;
+  private hinted = false;
 
   // Key DOM refs
   private shell = document.getElementById('app') as HTMLElement;
@@ -65,6 +72,9 @@ class RioAbiertoTurntableApp {
   private brandSubEl = document.getElementById('brand-sub') as HTMLElement;
   private tonearmEl = document.getElementById('tonearm-arm') as unknown as SVGGElement;
   private songCreditEl = document.getElementById('song-credit') as HTMLElement;
+  private sideBEl = document.getElementById('side-b') as HTMLElement;
+  private sideBtn = document.getElementById('side-btn') as unknown as SVGGElement;
+  private clubGlowEl = document.getElementById('club-glow') as HTMLElement;
   private hintKeysEl = document.getElementById('hint-keys') as HTMLElement;
 
   private playBtn = document.getElementById('play-toggle-btn') as HTMLButtonElement;
@@ -77,6 +87,7 @@ class RioAbiertoTurntableApp {
 
   private channelButtons = new Map<TrackId, HTMLButtonElement>();
   private cards: Cards;
+  private sideB: SideB;
   private dotsEl = el('span', 'card-dots');
   private backBtn = el('button', 'card-arrow', '‹');
   private onBtn = el('button', 'card-arrow', '›');
@@ -86,19 +97,26 @@ class RioAbiertoTurntableApp {
 
     this.groove = new SynchronizedGrooveEngine((active, armed) => {
       this.syncSoundUI(active, armed);
-    });
+    }, () => this.syncMix());
 
     this.engine = new Turntable(svg, {
       sampleSync: () => this.groove.sampleSync(),
       onBar: () => this.loop(),
+      onFrame: (sync) => this.lightClub(sync),
       onSplash: (place, depth) => this.groove.playRipple(place, depth),
       onCircle: () => {
         this.groove.playCircle();
         this.ringText.say(UI_STRINGS[this.lang].circleClosed, 6);
       },
       onGrab: () => this.groove.beginScratch(),
-      onScratch: (turns, elapsed) => this.groove.scratchBy(turns, elapsed),
-      onRelease: () => this.groove.endScratch(),
+      onScratch: (turns, elapsed) => {
+        this.groove.scratchBy(turns, elapsed);
+        this.handTurns += Math.abs(turns);
+      },
+      onRelease: () => {
+        this.groove.endScratch();
+        this.hintAtSideB();
+      },
     });
 
     this.ringText = new RingText(
@@ -111,6 +129,15 @@ class RioAbiertoTurntableApp {
 
     this.cards = new Cards(this.discContentEl, (direction) =>
       this.asking ? undefined : this.stepTo(this.neighbour(direction), direction));
+
+    this.sideB = new SideB(this.sideBEl, {
+      onTool: (tool, on) => this.useTool(tool, on),
+      onFilter: (turn) => {
+        if (!turn) this.groove.playDetentClick(1.3);
+        this.groove.setFilter(turn);
+      },
+      onBack: () => this.flip(false),
+    });
 
     this.buildMixerChannels();
     this.buildSteps();
@@ -201,6 +228,13 @@ class RioAbiertoTurntableApp {
       this.updateCredit();
     });
 
+    this.sideBtn.addEventListener('click', () => this.flip(!this.flipped));
+    this.sideBtn.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      ev.preventDefault();
+      this.flip(!this.flipped);
+    });
+
     this.soundBtn.addEventListener('click', () => {
       const enabled = this.groove.toggleSound();
       this.syncSoundUI(enabled, false);
@@ -249,6 +283,11 @@ class RioAbiertoTurntableApp {
         return;
       }
 
+      if (ev.key === 'b' || ev.key === 'B' || (ev.key === 'Escape' && this.flipped)) {
+        this.flip(!this.flipped);
+        return;
+      }
+
       if (ev.key === 'l' || ev.key === 'L') {
         const order: Lang[] = ['de', 'it', 'en'];
         this.setLanguage(order[(order.indexOf(this.lang) + 1) % order.length]);
@@ -274,6 +313,64 @@ class RioAbiertoTurntableApp {
     if (this.asking) return;
     if (this.engine.isResting()) this.ringText.say(UI_STRINGS[this.lang].stillness, 7);
     else this.ringText.clear();
+  }
+
+  /** Turn the record over. What is switched on there keeps playing on this side too. */
+  private flip(flipped: boolean): void {
+    if (this.flipped === flipped) return;
+    if (this.asking) this.selectTrack('home');
+    this.groove.unlockIfArmed();
+    this.flipped = flipped;
+    this.hinted = true;
+    const inside = this.sideBEl.contains(document.activeElement);
+    this.shell.dataset.side = flipped ? 'b' : 'a';
+    this.shell.classList.remove('is-calling');
+    this.sideBtn.setAttribute('aria-pressed', String(flipped));
+    this.discContentEl.inert = flipped;
+    this.sideBEl.inert = !flipped;
+    if (inside && !flipped) this.sideBtn.focus({ preventScroll: true });
+    this.ringText.clear();
+    this.engine.nudge(flipped ? -1 : 1);
+    this.groove.playDetentClick(flipped ? .72 : 1.1);
+    this.syncMix();
+    this.markStep();
+  }
+
+  private useTool(tool: Tool, on: boolean): void {
+    this.groove.unlockIfArmed();
+    if (on && !this.engine.getPlaying()) this.togglePlaying();
+    this.groove.setTool(tool, on);
+    // Whoever has switched the sound off can see where it comes back.
+    if (on && !this.groove.isSoundActive()) {
+      this.soundBtn.animate({ scale: [1, 1.22, 1] }, { duration: 380, iterations: 2, easing: 'ease-in-out' });
+    }
+  }
+
+  private syncMix(): void {
+    const { groove } = this;
+    this.sideB?.show((tool) => groove.uses(tool), groove.getFilter());
+    this.shell.classList.toggle('is-mixing', groove.getFilter() !== 0
+      || (['beat', 'loop', 'echo'] as const).some((tool) => groove.uses(tool)));
+  }
+
+  private hintAtSideB(): void {
+    if (this.hinted || this.flipped || this.asking || this.handTurns < CURIOUS_TURNS) return;
+    this.hinted = true;
+    this.shell.classList.add('is-calling');
+    this.ringText.say(UI_STRINGS[this.lang].sideHint, 8);
+  }
+
+  /** On the hidden side the light follows the drums. */
+  private lightClub(sync: MusicSyncState): void {
+    if (!this.flipped) return;
+    this.sideB.count(sync, RECORDS[this.at.track].score.meter);
+    const beat = this.groove.uses('beat') || this.groove.uses('drop');
+    const strength = sync.landed ? 1.6 : beat ? Math.max(0, ...sync.hits.map((h) => (h.pulse === 'kick' ? h.strength : 0))) : 0;
+    if (strength < .3 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.clubGlowEl.animate(
+      { opacity: [.25 + .45 * strength, .25] },
+      { duration: sync.landed ? 1600 : 420, easing: 'cubic-bezier(.1, .6, .4, 1)' },
+    );
   }
 
   private ask(): void {
@@ -341,6 +438,8 @@ class RioAbiertoTurntableApp {
     this.soundBtn.title = `${ui.soundLabel} (M)`;
     this.backBtn.setAttribute('aria-label', ui.previous);
     this.onBtn.setAttribute('aria-label', ui.next);
+    this.sideBtn.setAttribute('aria-label', ui.sideB);
+    this.sideB.translate(ui.sideA, ui.filterLow, ui.filterHigh, ui.filterOpen);
 
     this.langButtons.forEach((btn) => {
       const isActive = btn.dataset.lang === this.lang;
@@ -362,6 +461,7 @@ class RioAbiertoTurntableApp {
   private selectTrack(id: TrackId): void {
     this.groove.unlockIfArmed();
     this.stopAsking();
+    this.flip(false);
     const same = id === this.at.track;
     this.at = { track: id, card: 0 };
     if (same) {
@@ -442,13 +542,22 @@ class RioAbiertoTurntableApp {
 
   private turnCard(direction: Direction): void {
     if (this.asking) this.selectTrack('home');
+    else if (this.flipped) this.changeRecord(direction);
     else this.cards.turn(direction, this.stepTo(this.neighbour(direction), direction));
+  }
+
+  /** On the hidden side the arrow keys put on the next record. */
+  private changeRecord(direction: Direction): void {
+    const index = TRACKS.findIndex(({ id }) => id === this.at.track);
+    this.at = { track: TRACKS[(index + direction + TRACKS.length) % TRACKS.length].id, card: 0 };
+    this.applyTrack(this.at.track, true);
+    this.showCard();
   }
 
   /** The cards of a page follow each other with the music, unless somebody is busy with one of them. */
   private loop(): void {
     const { track, card } = this.at, disc = this.discContentEl;
-    if (this.asking || performance.now() < this.due || track === 'contact' || this.cards.busy) return;
+    if (this.asking || this.flipped || performance.now() < this.due || track === 'contact' || this.cards.busy) return;
     if (disc.querySelector(':focus-visible') || (matchMedia('(hover: hover)').matches && disc.matches(':hover'))) return;
     this.cards.turn(1, this.stepTo({ ...this.at, card: (card + 1) % this.cardsOf(this.at).length }, 1, false));
   }

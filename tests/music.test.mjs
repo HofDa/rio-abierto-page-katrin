@@ -145,6 +145,7 @@ test('scratching moves the needle both ways and resumes where it was released', 
 
 function audibleEngine(t) {
   const { engine, advance } = silentEngine(t);
+  t.after(() => clearInterval(engine.drummer));
   const played = [], needle = [];
   // Stand in for the sound card, so that every sound can be read.
   Object.assign(engine, {
@@ -218,4 +219,112 @@ test('a feeling bends the speed and the music finds its way back', t => {
   advance(60000);
   near(speed(), 1);
   assert.equal(engine.deck.rate, 1);
+});
+
+const onBeat = (beat, stride, within) => near(beat, Math.round(beat / stride) * stride, within);
+
+test('a few beats can be caught and let go again without losing the count', t => {
+  for (const cut of Object.values(RECORDS)) {
+    for (const position of [.1, cut.loopStart + 3.3, cut.loopEnd - .2, cut.loopEnd + cut.span * 1.4]) {
+      const caught = cut.caught(position, 2), at = cut.wrap(position);
+      assert.ok(at >= caught.loopStart - .03 && at < caught.loopEnd, 'it goes on from where it is');
+      assert.ok(caught.loopEnd <= cut.loopEnd);
+      near(caught.beatAt(at + 6 * caught.span), caught.beatAt(at) + 12, .02);
+      near(caught.wrap(at + 6 * caught.span), at, .03);
+    }
+    // Beats and positions lead to each other, on every round.
+    for (const beat of [0, 7.25, 60.5, 260.75, 700]) near(cut.beatAt(cut.positionOf(beat)), beat, 1e-6);
+  }
+  const { engine, advance } = silentEngine(t);
+  const before = advance(9000);
+  engine.setTool('loop', true);
+  const held = advance(4000);
+  near(held.beatFloat, before.beatFloat + 4 / .78, .15);
+  assert.ok(engine.cut.wrap(engine.position()) < RECORDS.home.positionOf(Math.floor(before.trackBeat) + 2));
+  engine.setTool('loop', false);
+  near(advance(20).beatFloat, held.beatFloat, .05);
+  assert.ok(engine.position() < 9 + 2 * .8, 'the music goes on from the loop');
+  assert.ok(!engine.uses('loop'));
+});
+
+test('the drums strike on the beats that were really played, and stop when they should', t => {
+  const { engine, advance } = audibleEngine(t);
+  const struck = [];
+  engine.mixer = {
+    hit: (drum, volume, at) => struck.push({ drum, volume, at }), hush() { struck.hushed = struck.length; },
+    setFilter() {}, setEcho() {}, setPace() {}, rise() {}, landed() {},
+  };
+  for (const track of Object.keys(RECORDS)) {
+    engine.setTrack(track);
+    Object.assign(engine, { waiting: false });
+    engine.setTool('beat', true);
+    advance(300);
+    struck.length = 0;
+    advance(12000);
+    const cut = RECORDS[track], kicks = struck.filter(({ drum }) => drum === 'kick');
+    assert.ok(kicks.length >= 6, track + ' has ' + kicks.length + ' kicks');
+    for (const { at } of kicks) {
+      const quarter = cut.beatAt(engine.positionAt(at) + .012) * 4;
+      onBeat(quarter, 1, .01);
+    }
+    assert.ok(struck.some(({ drum }) => drum === 'clap') && struck.some(({ drum }) => drum === 'shaker'));
+    struck.forEach(({ at }, i) => assert.ok(!i || at >= struck[i - 1].at - .1));
+    engine.setTool('beat', false);
+    struck.length = 0;
+    advance(500);
+    assert.equal(struck.length, 0);
+  }
+});
+
+test('a rise lands on a beat with everything in place, and a hand on the record calls it off', t => {
+  const { engine, advance } = audibleEngine(t);
+  let rise;
+  engine.mixer = { hit() {}, hush() {}, setFilter() {}, setEcho() {}, setPace() {}, rise: (gap, at) => { rise = { gap, at }; }, landed() {} };
+  for (const track of Object.keys(RECORDS)) {
+    engine.setTrack(track);
+    Object.assign(engine, { waiting: false });
+    advance(5000);
+    engine.setFilter(-.5);
+    const start = performance.now() / 1000;
+    engine.setTool('drop', true);
+    const { score } = RECORDS[track], beat = RECORDS[track].beatAt(engine.positionAt(rise.at) + .012);
+    onBeat(beat, score.meter > 4 ? 2 : score.meter, .01);
+    assert.ok(rise.at - start > 1.6 && rise.at - start < 4, track + ' takes ' + (rise.at - start));
+    assert.ok(rise.gap < rise.at - .15);
+    assert.equal(engine.getFilter(), 0);
+    let landings = 0;
+    for (let i = 0; i < 250; i++) if (advance(20).landed) landings++;
+    assert.equal(landings, 1);
+    assert.ok(engine.uses('beat') && !engine.uses('drop'));
+    engine.setTool('drop', true);
+    advance(200);
+    engine.beginScratch();
+    assert.ok(!engine.uses('drop'));
+    engine.endScratch();
+  }
+});
+
+test('the rewind comes out on an earlier beat and plays on', t => {
+  const { engine, advance } = silentEngine(t);
+  const before = advance(20000);
+  engine.setTool('rewind', true);
+  assert.ok(engine.uses('rewind'));
+  let turned = 0, last = before.beatFloat;
+  while (engine.uses('rewind')) {
+    const { spun = 0, beatFloat } = advance(16);
+    assert.ok(beatFloat >= last - 1e-9, 'waves only age forward');
+    last = beatFloat;
+    turned += spun;
+  }
+  assert.ok(turned < -1 && turned > -2.2, 'it turns back ' + turned);
+  const landed = engine.position() + .03, beat = RECORDS.home.beatAt(landed);
+  onBeat(beat, 2, .08);
+  assert.ok(advance(1000).trackBeat > beat + 1);
+  // A hand takes the record over in the middle of it.
+  engine.setTool('rewind', true);
+  advance(200);
+  engine.beginScratch();
+  assert.ok(!engine.uses('rewind'));
+  const held = advance(500).trackBeat;
+  near(advance(1500).trackBeat, held);
 });

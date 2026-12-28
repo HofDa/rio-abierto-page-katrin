@@ -43,6 +43,8 @@
         </div>
       </header>
 
+      <div class="club-light" aria-hidden="true"><i id="club-glow"></i></div>
+
       <main class="turntable-stage">
         <div class="stage-notes">
           <p class="stage-hint" id="hint-keys" aria-hidden="true"></p>
@@ -151,9 +153,14 @@
               <!-- Brass tonearm. It hangs from the corner of the player and points down before it is turned. -->
               <g class="arm-mount">
                 <g transform="translate(536, -536)" pointer-events="none">
-                  <circle cy="4" r="70" fill="#2c0d10" fill-opacity="0.35" />
-                  <circle r="66" fill="url(#brass-arm)" stroke="rgba(84, 34, 12, 0.6)" stroke-width="2" />
-                  <circle r="47" fill="#2f1018" stroke="rgba(255, 224, 174, 0.45)" stroke-width="2" />
+                  <!-- Its foot is a secret button that turns the record over -->
+                  <g class="arm-foot" id="side-btn" role="button" tabindex="0" aria-pressed="false">
+                    <circle r="84" fill="transparent" />
+                    <circle cy="4" r="70" fill="#2c0d10" fill-opacity="0.35" />
+                    <circle r="66" fill="url(#brass-arm)" stroke="rgba(84, 34, 12, 0.6)" stroke-width="2" />
+                    <circle r="47" fill="#2f1018" stroke="rgba(255, 224, 174, 0.45)" stroke-width="2" />
+                    <circle class="arm-lamp" r="55" />
+                  </g>
                   <g id="tonearm-arm" class="svg-tonearm-arm">
                     <g filter="url(#arm-shadow)">
                       <rect x="-19" y="-64" width="38" height="42" rx="8" fill="url(#brass-arm)" stroke="rgba(84, 34, 12, 0.6)" stroke-width="1.5" />
@@ -173,6 +180,9 @@
 
             <!-- The cards on the label -->
             <section class="center-disc" id="disc-content" role="tabpanel" aria-live="polite"></section>
+
+            <!-- The other side of the record, with tools to mix the music -->
+            <section class="side-b" id="side-b" inert></section>
           </div>
 
           <button type="button" class="deck-btn" id="rpm-toggle-btn" title="33 / 45 RPM">

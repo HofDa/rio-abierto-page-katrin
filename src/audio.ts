@@ -1,8 +1,10 @@
 import type { TrackId } from './data/content';
 import { Deck, SECONDS_PER_TURN } from './deck.ts';
+import { GROOVES, struckAt, type Drum } from './drums.ts';
 import { FEELINGS, feltAfter } from './feelings.ts';
 import { Ensemble, type Voice } from './instruments.ts';
-import type { Hit } from './record.ts';
+import type { Mixer } from './mixer.ts';
+import type { Cut, Hit } from './record.ts';
 import { RECORDS } from './records.ts';
 
 export interface MusicSyncState {
@@ -19,13 +21,33 @@ export interface MusicSyncState {
   /** Everything struck since the last sample. */
   hits: Hit[];
   bpm: number;
+  /** The beat of the bar that is heard, counted from 0. */
+  count: number;
+  /** Turns that the record has just been spun by the rewind. */
+  spun?: number;
+  /** Everything has just fallen into place after a long rise. */
+  landed: boolean;
 }
+
+/** The tools on the hidden side of the record. */
+export type Tool = 'beat' | 'loop' | 'echo' | 'rewind' | 'drop';
 
 type Answer = [voice: Voice, pitch: number, volume: number, beat: number];
 
 const PLAIN = { pace: 1, brightness: 20000 };
 /** How fast the pulse of each kind of hit fades again. */
 const FADES = { kick: 5.4, accent: 6.8, melody: 4.2 };
+
+/** Beats in a short loop. An even number keeps the clapping hands where they belong. */
+const CAUGHT_BEATS = 2;
+/** Drums are ordered so many seconds ahead. A page in the background is only woken once a second. */
+const AHEAD = .16;
+const FAR_AHEAD = 1.4;
+/** The rewind: how long it takes, and how much music flies past. */
+const REWIND = { seconds: .95, music: 2.5 };
+const SHORTEST_RISE = 1.7;
+/** The notes of all five recordings begin this long before the beats in their scores, as measured. */
+const EARLY = .012;
 
 export class SynchronizedGrooveEngine {
   private ctx?: AudioContext;
@@ -56,16 +78,33 @@ export class SynchronizedGrooveEngine {
   private feeling?: { index: number; beat: number };
   private color = PLAIN;
 
-  constructor(onSoundStateChange?: (active: boolean, armed: boolean) => void) {
+  private mixer?: Mixer;
+  private tools = new Set<Tool>();
+  private filter = 0;
+  private pace = 0;
+  private onMix?: () => void;
+  /** The few beats that go round while the loop is on. */
+  private caught?: Cut;
+  /** The next quarter of a beat for the drums. */
+  private step?: number;
+  private drummer?: ReturnType<typeof setInterval>;
+  /** Drums already ordered, for the water to answer when they sound. */
+  private ordered: { at: number; strength: number }[] = [];
+  private landing?: number;
+  private spin?: { start: number; travel: number; done: number };
+  private spun?: number;
+
+  constructor(onSoundStateChange?: (active: boolean, armed: boolean) => void, onMix?: () => void) {
     this.onSoundStateChange = onSoundStateChange;
+    this.onMix = onMix;
   }
 
   private now(): number {
     return this.audioClock && this.ctx ? this.ctx.currentTime : performance.now() / 1000;
   }
 
-  private get cut() {
-    return RECORDS[this.track];
+  private get cut(): Cut {
+    return this.caught ?? RECORDS[this.track];
   }
 
   /** Seconds on the record. Below zero the first sound is still to come. */
@@ -83,13 +122,18 @@ export class SynchronizedGrooveEngine {
   private cueFrom(position: number) {
     this.anchorTime = this.now() + .035;
     this.deck.stop();
+    this.hush();
     if (this.isSoundActive() && this.playing && this.needle === null) {
-      this.deck.play(this.cut, position, this.rate, this.anchorTime);
+      this.lower(position, this.anchorTime);
       this.waiting = !this.deck.ready;
     }
     this.anchorPosition = position;
     this.lastPosition = position;
     this.lastSample = this.now();
+  }
+
+  private lower(position: number, at: number) {
+    this.deck.play(this.cut, position, this.rate, at, this.caught !== undefined);
   }
 
   /** Play the record from its beginning. The water keeps the beat it had. */
@@ -126,12 +170,17 @@ export class SynchronizedGrooveEngine {
         this.ctx = new AudioCtx();
         this.ensemble = new Ensemble(this.ctx);
         this.deck.connect(this.ctx, this.ensemble.recordInput);
+        this.mixer = this.ensemble.mixer;
+        this.mixer.setFilter(this.filter);
+        this.mixer.setEcho(this.tools.has('echo'));
+        this.mixer.setPace(this.pace);
         this.ctx.onstatechange = () => this.updateClock();
       }
       if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => this.updateClock());
       if (this.audioClock) this.cueFrom(this.position());
     } else {
       this.deck.stop(.012);
+      this.hush();
       this.ensemble?.fadeVoices();
     }
     this.syncOutput();
@@ -157,7 +206,7 @@ export class SynchronizedGrooveEngine {
     // Somebody has been listening to silence so far.
     if (this.waiting) return this.begin();
     const at = Math.max(this.now() + .05, this.anchorTime);
-    this.deck.play(this.cut, this.positionAt(at), this.rate, at);
+    this.lower(this.positionAt(at), at);
   }
 
   /** A paused record is silent until somebody turns it by hand. */
@@ -183,6 +232,7 @@ export class SynchronizedGrooveEngine {
   setTrack(next: TrackId) {
     if (next === this.track) return;
     this.endScratch();
+    this.release();
     this.previousBeats += this.cut.beatAt(this.position());
     this.track = next;
     this.deck.stop(.07);
@@ -203,6 +253,7 @@ export class SynchronizedGrooveEngine {
       // Stillness is part of the music. It runs down into one long low tone.
       this.anchorPosition = position;
       this.deck.brake();
+      this.hush();
       const [root] = this.cut.chordAt(position);
       this.ensemble?.rest(this.tuned(root < 36 ? root + 12 : root));
       return;
@@ -245,8 +296,12 @@ export class SynchronizedGrooveEngine {
       if (!felt) this.feeling = undefined;
       this.ensemble?.setBrightness(this.color.brightness);
     }
+    // Three quarters of a beat between two echoes let them dance around it.
+    const pace = this.secondsPerBeat * .75;
+    if (Math.abs(pace - this.pace) > .004) this.mixer?.setPace(this.pace = pace);
     const goal = this.speed * this.color.pace;
-    if (goal === this.rate) return;
+    // A rise has been timed to land on a beat, and must not be hurried.
+    if (goal === this.rate || this.landing !== undefined) return;
     const next = this.rate + (goal - this.rate) * (1 - Math.exp(-dt / .12));
     this.anchorPosition = position;
     this.anchorTime = Math.max(now, this.anchorTime);
@@ -254,10 +309,170 @@ export class SynchronizedGrooveEngine {
     this.deck.setRate(this.rate);
   }
 
+  /**
+   * Take hold of the few beats that are playing now, or let the record go on from there.
+   * The sound runs on through the change, and so does the beat of the water.
+   */
+  private catch(caught?: Cut) {
+    const at = Math.max(this.now() + .05, this.anchorTime);
+    const old = this.cut, position = this.positionAt(at), wrapped = old.wrap(position);
+    this.caught = caught;
+    const beats = old.beatAt(position) - this.cut.beatAt(wrapped);
+    this.previousBeats += beats;
+    this.anchorPosition -= position - wrapped;
+    this.lastPosition -= position - wrapped;
+    if (this.step !== undefined) this.step -= Math.round(beats * 4);
+    if (this.needle === null && this.playing && this.isSoundActive()) this.lower(wrapped, at);
+  }
+
+  private release() {
+    if (!this.caught) return;
+    this.catch();
+    this.mark('loop', false);
+  }
+
+  private mark(tool: Tool, on: boolean) {
+    if (this.tools.has(tool) === on) return;
+    if (on) this.tools.add(tool);
+    else this.tools.delete(tool);
+    this.onMix?.();
+  }
+
+  uses(tool: Tool): boolean {
+    return this.tools.has(tool);
+  }
+
+  getFilter(): number {
+    return this.filter;
+  }
+
+  /** From -1, only the depths, to 1, only the heights. */
+  setFilter(turn: number) {
+    this.filter = turn;
+    this.mixer?.setFilter(turn);
+    this.onMix?.();
+  }
+
+  /** Use a tool on the hidden side, or put it away. Rewind and drop end by themselves. */
+  setTool(tool: Tool, on: boolean) {
+    if (on === this.tools.has(tool)) return;
+    // A hand on the record holds the music, so there is nothing to catch or to spin.
+    if (on && this.needle !== null && tool !== 'beat' && tool !== 'echo') return;
+    if (tool === 'loop') {
+      if (on && this.isSoundActive() && this.waiting) return;
+      if (on) this.catch(this.cut.caught(this.positionAt(Math.max(this.now() + .05, this.anchorTime)), CAUGHT_BEATS));
+      else this.catch();
+    }
+    if (tool === 'echo') this.mixer?.setEcho(on);
+    if (tool === 'rewind') {
+      if (!on || !this.playing) return;
+      this.rewind();
+    }
+    if (tool === 'drop') {
+      if (!on || !this.playing) return;
+      this.rise();
+    }
+    this.mark(tool, on);
+    if (tool === 'beat') {
+      this.step = undefined;
+      clearInterval(this.drummer);
+      if (on) this.drummer = setInterval(() => this.drum(), 50);
+      else this.hush();
+    }
+  }
+
+  /** When the notes on this beat will begin, on the clock. */
+  private timeOf(beat: number): number {
+    return this.anchorTime + (this.cut.positionOf(beat) - EARLY - this.anchorPosition) / this.rate;
+  }
+
+  /** Order the drums that are due next. They follow the beats that the musicians really played. */
+  private drum() {
+    if (!this.tools.has('beat') || !this.playing || this.needle !== null) return;
+    const audible = this.isSoundActive(), { cut } = this, now = this.now();
+    if (audible && this.waiting) return;
+    const ahead = globalThis.document?.hidden ? FAR_AHEAD : AHEAD;
+    this.step ??= Math.ceil(cut.beatAt(this.positionAt(now + .02)) * 4);
+    for (;; this.step++) {
+      // A page that slept too long leaves out what it has missed.
+      const at = this.timeOf(this.step / 4);
+      if (at > now + ahead) return;
+      if (at < now) continue;
+      const heard = Math.round(cut.heard(this.step / 4) * 4);
+      const swing = heard % 4 === 2 ? this.timeOf(this.step / 4 + (GROOVES[this.track].swing ?? 0)) : at;
+      for (const [drum, volume] of struckAt(this.track, heard)) this.strike(drum, volume, swing);
+    }
+  }
+
+  private strike(drum: Drum, volume: number, at: number) {
+    if (this.isSoundActive()) this.mixer?.hit(drum, volume, at);
+    if (drum === 'kick') this.ordered.push({ at, strength: volume });
+  }
+
+  /** The tension grows until a coming downbeat. There everything falls into place, with the drums. */
+  private rise() {
+    const { cut } = this, now = this.now(), { meter } = this.cut.score;
+    // The long bars of the Aria would take too much patience.
+    const stride = meter > 4 ? 2 : meter;
+    const beat = Math.ceil(cut.beatAt(this.positionAt(now + SHORTEST_RISE)) / stride) * stride;
+    const first = Math.ceil(cut.beatAt(this.positionAt(now + .03)) * 4), last = beat * 4 - 2;
+    const at = this.timeOf(beat);
+    this.setTool('beat', true);
+    this.hush();
+    this.filter = 0;
+    if (this.isSoundActive()) this.mixer?.rise(this.timeOf(last / 4), at);
+    for (let step = first; step < last; step++) {
+      const way = (step - first) / (last - first);
+      if (step % 2 && way < .5) continue;
+      this.strike('clap', .12 + .6 * way * way, this.timeOf(step / 4));
+      this.ordered.push({ at: this.timeOf(step / 4), strength: .2 + .4 * way });
+    }
+    this.step = beat * 4;
+    this.landing = at;
+  }
+
+  /** Spin the record backwards, like a hand would. */
+  private rewind() {
+    this.release();
+    this.beginScratch();
+    const needle = this.needle!, cut = this.cut;
+    // Come out on a beat, so that the music goes on as if nothing had happened.
+    const beat = Math.max(0, Math.round(cut.beatAt(needle - REWIND.music) / 2) * 2);
+    this.spin = { start: this.now(), travel: Math.max(.3, needle - cut.positionOf(beat) + .03), done: 0 };
+  }
+
+  private advanceSpin(now: number, dt: number) {
+    this.spun = undefined;
+    if (!this.spin) return;
+    const { start, travel, done } = this.spin, way = Math.min(1, (now - start) / REWIND.seconds);
+    const reached = travel * (1 - (1 - way) ** 1.8);
+    this.spun = (done - reached) / SECONDS_PER_TURN;
+    this.spin.done = reached;
+    this.scratchBy(this.spun, Math.max(.004, dt));
+    if (way === 1) this.endScratch();
+  }
+
+  /** Drop everything that was ordered ahead. */
+  private hush() {
+    this.mixer?.hush();
+    this.step = undefined;
+    this.ordered = [];
+    if (this.landing === undefined) return;
+    this.landing = undefined;
+    this.mark('drop', false);
+  }
+
   beginScratch() {
+    if (this.spin) {
+      // A hand takes over from the rewind.
+      this.spin = undefined;
+      this.mark('rewind', false);
+    }
     if (this.needle !== null) return;
+    this.release();
     this.needle = Math.max(0, this.position());
     this.deck.stop();
+    this.hush();
     this.syncOutput();
   }
 
@@ -281,6 +496,8 @@ export class SynchronizedGrooveEngine {
     if (this.needle === null) return;
     const position = this.needle;
     this.needle = null;
+    this.spin = undefined;
+    this.mark('rewind', false);
     this.syncOutput();
     this.cueFrom(position);
   }
@@ -348,18 +565,34 @@ export class SynchronizedGrooveEngine {
     const dt = Math.max(0, now - this.lastSample);
     this.lastSample = now;
     this.steer(now, dt);
+    this.advanceSpin(now, dt);
+    this.drum();
     const position = this.positionAt(now);
 
     const { pulses } = this;
     for (const kind of ['kick', 'accent', 'melody'] as const) pulses[kind] *= Math.exp(-FADES[kind] * dt);
     // Evaluate the envelope at the true age of each hit, even on a slow frame.
-    const hits = this.needle === null
-      ? this.cut.hitsBetween(Math.max(this.lastPosition, position - .5), position) : [];
-    for (const { pulse, strength, position: struck } of hits) {
-      const age = (position - struck) / this.rate;
-      pulses[pulse] = Math.max(pulses[pulse], strength * Math.exp(-FADES[pulse] * age));
+    const hits: Hit[] = [];
+    const strike = (hit: Hit, age: number) => {
+      hits.push(hit);
+      pulses[hit.pulse] = Math.max(pulses[hit.pulse], hit.strength * Math.exp(-FADES[hit.pulse] * age));
+    };
+    if (this.needle === null) {
+      for (const hit of this.cut.hitsBetween(Math.max(this.lastPosition, position - .5), position)) {
+        strike(hit, (position - hit.position) / this.rate);
+      }
     }
     this.lastPosition = Math.max(this.lastPosition, position);
+    this.ordered = this.ordered.filter(({ at, strength }) => {
+      if (at <= now) strike({ pulse: 'kick', strength, pitch: 0 }, now - at);
+      return at > now;
+    });
+    const landed = this.landing !== undefined && now >= this.landing;
+    if (landed) {
+      this.landing = undefined;
+      this.mixer?.landed();
+      this.mark('drop', false);
+    }
 
     const trackBeat = this.cut.beatAt(position);
     const bars = trackBeat / this.cut.score.meter;
@@ -374,6 +607,9 @@ export class SynchronizedGrooveEngine {
       phraseBreath: (1 - Math.cos(bars * Math.PI)) * .5,
       hits,
       bpm: this.getCurrentBpm(),
+      count: Math.max(0, Math.floor(this.cut.heard(trackBeat))) % this.cut.score.meter,
+      spun: this.spun,
+      landed,
     };
   }
 }

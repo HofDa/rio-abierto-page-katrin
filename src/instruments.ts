@@ -1,3 +1,5 @@
+import { Mixer } from './mixer.ts';
+
 /** The voices that answer a touch while a recording is playing. */
 export type Voice = 'bass' | 'open' | 'nylon' | 'keys' | 'flute' | 'marimba' | 'bell' | 'strings';
 
@@ -27,6 +29,7 @@ export class Ensemble {
   private room: ConvolverNode;
   /** The recordings come in here. */
   readonly recordInput: BiquadFilterNode;
+  readonly mixer: Mixer;
   private mix: DynamicsCompressorNode;
   private output: GainNode;
   private dry: GainNode;
@@ -69,7 +72,8 @@ export class Ensemble {
     this.recordInput.type = 'lowpass';
     this.recordInput.frequency.value = 20000;
     this.recordInput.Q.value = -3;
-    this.recordInput.connect(this.output);
+    this.mixer = new Mixer(ctx, this.output);
+    this.recordInput.connect(this.mixer.input);
     this.room.connect(this.mix);
     this.mix.connect(this.output).connect(ctx.destination);
     this.dry = ctx.createGain();

@@ -22,6 +22,8 @@ export interface TurntableCallbacks {
   sampleSync: () => MusicSyncState;
   /** A new bar of the music begins. */
   onBar?: () => void;
+  /** Once for every frame, with what is sounding in it. */
+  onFrame?: (sync: MusicSyncState) => void;
   /** A hand reached one of the places, at one of three depths. */
   onSplash?: (place: number, depth: number) => void;
   /** All eight places around the ring have been touched. */
@@ -386,15 +388,21 @@ export class Turntable {
     const sync = this.callbacks.sampleSync();
     if (this.lastBar - sync.barPhase > .5 && this.isPlaying && this.dragPointer === null) this.callbacks.onBar?.();
     this.lastBar = sync.barPhase;
+    this.callbacks.onFrame?.(sync);
 
     // The platter coasts to a stop and picks up speed again. It never freezes in place.
     const turning = this.isPlaying && !this.asking;
     this.drive += ((turning ? 1 : 0) - this.drive) * (1 - Math.exp(-dt / (turning ? .3 : .7)));
-    if (this.dragPointer === null) {
+    if (sync.spun !== undefined) this.turn(sync.spun * 360);
+    else if (this.dragPointer === null) {
       const baseDegPerSec = (sync.bpm / 88) * 11.5;
       this.turn((baseDegPerSec * this.drive + this.spinBoostVel) * dt);
     }
     const breath = this.breathe(dt, sync);
+    if (sync.landed) {
+      this.water.send(['close']);
+      if (!this.reducedMotion) this.spinBoostVel = 120;
+    }
 
     this.spinBoostVel *= Math.exp(-3.4 * dt);
     if (Math.abs(this.spinBoostVel) < 0.02) this.spinBoostVel = 0;

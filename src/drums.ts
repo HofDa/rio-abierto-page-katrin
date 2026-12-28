@@ -1,0 +1,114 @@
+import type { TrackId } from './data/content';
+
+export type Drum = 'kick' | 'clap' | 'shaker' | 'conga' | 'wave';
+
+/**
+ * What the drums play along with each record. A digit is a volume from 1 to 9.
+ * Four of them make a beat, and a line is as long as one or two bars.
+ */
+interface Groove extends Partial<Record<Drum, string>> {
+  /** How much later than halfway the second half of a beat comes, in beats. */
+  swing?: number;
+}
+
+export const GROOVES: Record<TrackId, Groove> = {
+  // Bossa at a walking pace: a relaxed beat to nod along.
+  home: {
+    kick: '9..4....9.....5.',
+    clap: '....7.......7...',
+    shaker: '3.6.3.6.3.6.3.65',
+  },
+  // The jazz quartet goes to the club, and keeps its swing.
+  method: {
+    swing: .17,
+    kick: '9...9...9...9...',
+    clap: '....6.......6...',
+    shaker: '3.7.3.7.3.7.3.7.',
+  },
+  // Bach after midnight: soft, and slow enough to breathe with the piano.
+  about: {
+    kick: '7.......7.......7.....3.',
+    clap: '....4.......4.......4...',
+    shaker: '2.4.2.4.2.4.2.4.2.4.2.43',
+  },
+  sessions: {
+    kick: '8...8...8...8...',
+    clap: '............5...',
+    conga: '..4..6....5..6.4',
+    shaker: '5263526352635263',
+  },
+  // Klezmer needs no more than boom and clap.
+  contact: {
+    kick: '9.......9.......',
+    clap: '....7.......7...',
+    shaker: '..6...6...6...6.',
+  },
+};
+
+/** The drums struck at this quarter of a beat, counted from the start of the record. */
+export function struckAt(track: TrackId, step: number): [drum: Drum, volume: number][] {
+  const struck: [Drum, number][] = [];
+  for (const drum of ['kick', 'clap', 'shaker', 'conga'] as const) {
+    const line = GROOVES[track][drum];
+    const volume = Number(line?.[step % line.length]);
+    if (volume) struck.push([drum, volume / 9]);
+  }
+  return struck;
+}
+
+const SECONDS: Record<Drum, number> = { kick: .42, clap: .3, shaker: .12, conga: .34, wave: 2.4 };
+
+/** Always the same noise, so that the drums sound the same on every visit. */
+function hiss(seed: number) {
+  let state = seed;
+  return () => {
+    state = Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0;
+    return ((state ^ (state >>> 13)) >>> 0) / 2 ** 31 - 1;
+  };
+}
+
+/** Keeps only what lies around one frequency, or everything above it. */
+function sieve(rate: number, hz: number, q: number, kind: 'band' | 'high') {
+  const f = 2 * Math.sin(Math.PI * Math.min(hz, rate / 6.5) / rate), damp = 1 / q;
+  let low = 0, band = 0;
+  return (x: number) => {
+    low += f * band;
+    const high = x - low - damp * band;
+    band += f * high;
+    return kind === 'band' ? band * damp : high;
+  };
+}
+
+/** Works out a drum sample by sample. Playing it afterwards costs next to nothing. */
+export function drumSamples(drum: Drum, rate: number): Float32Array<ArrayBuffer> {
+  const samples = new Float32Array(Math.ceil(SECONDS[drum] * rate));
+  const noise = hiss(drum.length * 7919);
+  const snap = sieve(rate, 1350, .9, 'band'), air = sieve(rate, 4800, .7, 'high'), foam = sieve(rate, 2600, .5, 'band');
+  let phase = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / rate;
+    let sound = 0;
+    if (drum === 'kick') {
+      // The skin gives way and swings back to its low note.
+      phase += 2 * Math.PI * (50 + 130 * Math.exp(-t / .021)) / rate;
+      sound = Math.tanh(1.9 * Math.sin(phase) * Math.exp(-t / .13)) + .12 * noise() * Math.exp(-t / .0025);
+    } else if (drum === 'clap') {
+      // Several hands never meet at quite the same moment.
+      let hands = t > .029 ? .8 * Math.exp(-(t - .029) / .055) : 0;
+      for (const late of [0, .011, .021]) if (t >= late) hands += Math.exp(-(t - late) / .0035);
+      sound = snap(noise()) * hands;
+    } else if (drum === 'shaker') {
+      sound = air(noise()) * Math.min(1, t / .009) * Math.exp(-Math.max(0, t - .009) / .02);
+    } else if (drum === 'conga') {
+      phase += 2 * Math.PI * (196 + 45 * Math.exp(-t / .012)) / rate;
+      sound = Math.sin(phase) * Math.exp(-t / .085) + .3 * Math.sin(phase * 1.51) * Math.exp(-t / .035)
+        + .5 * snap(noise()) * Math.exp(-t / .006);
+    } else {
+      // A wave breaks and runs out over the sand.
+      sound = (foam(noise()) + .5 * air(noise())) * Math.min(1, t / .004) * (.7 * Math.exp(-t / .12) + .3 * Math.exp(-t / .6));
+    }
+    samples[i] = sound * Math.min(1, i / 24, (samples.length - 1 - i) / (.02 * rate));
+  }
+  const peak = samples.reduce((most, x) => Math.max(most, Math.abs(x)), 0);
+  return samples.map(x => x / peak);
+}

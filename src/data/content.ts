@@ -51,6 +51,13 @@ export interface UiStrings {
   comeAndTry: string;
   circleClosed: string;
   stillness: string;
+  /** The hidden side of the record, and the hint for those who like to scratch. */
+  sideA: string;
+  sideB: string;
+  sideHint: string;
+  filterLow: string;
+  filterHigh: string;
+  filterOpen: string;
 }
 
 export interface TrackMeta {
@@ -152,6 +159,12 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     comeAndTry: 'Dabei sein',
     circleClosed: 'Jede Stimme hat ihren Platz.',
     stillness: 'Stille · drei Atemzüge',
+    sideA: 'Seite A',
+    sideB: 'B-Seite mit Mischpult',
+    sideHint: 'Psst! Drück den Messingknopf am Tonarm.',
+    filterLow: 'Tiefen',
+    filterHigh: 'Höhen',
+    filterOpen: 'offen',
   },
   it: {
     htmlTitle: 'Katrin Unterhofer — Istruttrice Certificata Rio Abierto',
@@ -189,6 +202,12 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     comeAndTry: 'Vieni a provare',
     circleClosed: 'Ogni voce ha il suo posto.',
     stillness: 'Silenzio · tre respiri',
+    sideA: 'Lato A',
+    sideB: 'Lato B con mixer',
+    sideHint: 'Psst! Premi il perno d’ottone del braccio.',
+    filterLow: 'Bassi',
+    filterHigh: 'Alti',
+    filterOpen: 'aperto',
   },
   en: {
     htmlTitle: 'Katrin Unterhofer — Certified Rio Abierto Trainer',
@@ -226,6 +245,12 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     comeAndTry: 'Come and try',
     circleClosed: 'Every voice has its place.',
     stillness: 'Stillness · three breaths',
+    sideA: 'Side A',
+    sideB: 'Side B with a mixer',
+    sideHint: 'Psst! Press the brass knob of the tonearm.',
+    filterLow: 'Lows',
+    filterHigh: 'Highs',
+    filterOpen: 'open',
   },
 };
 

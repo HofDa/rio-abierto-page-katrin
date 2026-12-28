@@ -11,6 +11,8 @@ const OPENING = 200_000;
 const FOLLOW = .009;
 const COAST = .02;
 const REST_RATE = .02;
+/** A short loop melts into itself for this long, in seconds, so that its seam cannot be heard. */
+const SEAM = .012;
 
 interface Sides {
   forward: AudioBuffer;
@@ -161,21 +163,41 @@ export class Deck {
     for (const track of tracks) await this.fetch(track).whole.catch(() => undefined);
   }
 
+  /** A few beats cut out of the record. Its end already sounds like what comes before its beginning. */
+  private piece({ loopStart, loopEnd }: Cut, { forward }: Sides): AudioBuffer {
+    const { sampleRate, numberOfChannels } = forward;
+    const first = Math.round(loopStart * sampleRate), length = Math.round(loopEnd * sampleRate) - first;
+    const piece = this.ctx!.createBuffer(numberOfChannels, length, sampleRate);
+    const seam = Math.min(first, Math.round(SEAM * sampleRate));
+    for (let side = 0; side < numberOfChannels; side++) {
+      const from = forward.getChannelData(side), to = piece.getChannelData(side);
+      to.set(from.subarray(first, first + length));
+      for (let i = 0; i < seam; i++) {
+        const turn = (i + .5) / seam * Math.PI / 2, at = length - seam + i;
+        to[at] = to[at] * Math.cos(turn) + from[first - seam + i] * Math.sin(turn);
+      }
+    }
+    return piece;
+  }
+
   /** Let the needle down. The record then goes round until it is stopped. Takes over from what is playing. */
-  play(cut: Cut, position: number, rate: number, at: number) {
+  play(cut: Cut, position: number, rate: number, at: number, caught = false) {
     if (!this.ctx || !this.out || !this.record) return;
     const source = this.ctx.createBufferSource();
-    source.buffer = this.record.forward;
-    source.loop = source.buffer.duration > cut.loopEnd;
-    source.loopStart = cut.loopStart;
-    source.loopEnd = cut.loopEnd;
+    source.buffer = caught ? this.piece(cut, this.record) : this.record.forward;
+    source.loop = caught || source.buffer.duration > cut.loopEnd;
+    if (!caught) {
+      source.loopStart = cut.loopStart;
+      source.loopEnd = cut.loopEnd;
+    }
     source.playbackRate.value = rate;
     const gain = this.ctx.createGain();
     gain.gain.value = 0;
     gain.gain.setTargetAtTime(1, at, .006);
     source.connect(gain).connect(this.out);
     // A negative position is still in front of the first sound.
-    source.start(at + Math.max(0, -position) / rate, cut.wrap(Math.max(0, position)));
+    const start = cut.wrap(Math.max(0, position));
+    source.start(at + Math.max(0, -position) / rate, caught ? Math.max(0, start - cut.loopStart) : start);
     if (this.groove) {
       this.groove.gain.gain.setTargetAtTime(0, at, .006);
       this.groove.source.stop(at + .06);
