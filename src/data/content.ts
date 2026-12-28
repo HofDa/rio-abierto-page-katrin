@@ -149,7 +149,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     arrivalMore: 'Mehr erfahren',
     previous: 'Zurück',
     next: 'Weiter',
-    comeAndTry: 'Komm schnuppern',
+    comeAndTry: 'Dabei sein',
     circleClosed: 'Jede Stimme hat ihren Platz.',
     stillness: 'Stille · drei Atemzüge',
   },
@@ -256,7 +256,7 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
       cards: [
         { title: 'Über mich', text: 'Ich begleite Gruppen in Südtirol.' },
         { lead: 'Verspannungen ablegen und den eigenen Rhythmus neu entdecken.' },
-        { lead: 'Im eigenen Körper ankommen.', go: { label: 'Komm schnuppern', to: 'contact' } },
+        { lead: 'Im eigenen Körper ankommen.', go: { label: 'Dabei sein', to: 'contact' } },
       ],
     },
     sessions: {
@@ -264,7 +264,7 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
       cards: [
         { title: 'Jede Woche', text: 'Unsere Gruppe trifft sich in Bozen.' },
         {
-          title: 'Schnuppern',
+          title: 'Zum Kennenlernen',
           text: 'Neue Gesichter sind herzlich willkommen.',
           go: { label: 'Dabei sein', to: 'contact' },
         },
