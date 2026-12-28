@@ -1,25 +1,40 @@
-import { MosaicRing, type WaterFrame } from './mosaic';
+import { createPainter, type Painter } from './painter';
+import { River, type WaterFrame } from './river';
+
+export type WaterEvent =
+  | [kind: 'drop', turn: number, across: number, strength: number]
+  | [kind: 'ring', strength: number]
+  | [kind: 'splash', x: number, y: number, strength: number]
+  | [kind: 'stick']
+  | [kind: 'loosen', x: number, y: number]
+  | [kind: 'lamp', place: number]
+  | [kind: 'close']
+  | [kind: 'feel', index: number];
 
 // Keep just the newest pending frame. A slow tile renderer must never build up
-// a queue of old gestures or hold up input, hand animation or the audio clock.
+// a queue of old frames or hold up input, the record or the audio clock.
 export class Water {
+  private canvas: HTMLCanvasElement;
   private worker?: Worker;
-  private ring?: MosaicRing;
+  private river?: River;
+  private paint?: Painter;
   private latest?: WaterFrame;
   private inFlight?: WaterFrame;
 
-  constructor(private canvas: HTMLCanvasElement, private pairs: number) {
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
     if (typeof Worker !== 'undefined' && canvas.transferControlToOffscreen) {
       try {
         this.worker = new Worker(new URL('./water.worker.ts', import.meta.url), { type: 'module' });
         this.worker.onmessage = () => {
+          this.canvas.classList.add('is-painted');
           const finished = this.inFlight;
           this.inFlight = undefined;
           if (this.latest && this.latest !== finished) this.draw(this.latest);
         };
         this.worker.onerror = () => this.fallback();
         const surface = canvas.transferControlToOffscreen();
-        this.worker.postMessage({ surface, pairs }, [surface]);
+        this.worker.postMessage({ surface }, [surface]);
         return;
       } catch {
         // Some embedded browsers expose the API but block worker creation.
@@ -37,7 +52,8 @@ export class Water {
       this.canvas.replaceWith(replacement);
       this.canvas = replacement;
     }
-    this.ring = new MosaicRing(this.pairs);
+    this.river = new River();
+    this.paint = createPainter(this.canvas, this.river);
     if (this.latest) this.draw(this.latest);
   }
 
@@ -48,13 +64,18 @@ export class Water {
         this.inFlight = frame;
         this.worker.postMessage({ frame });
       }
-    } else {
-      this.ring?.render(this.canvas.getContext('2d')!, frame);
+    } else if (this.river && this.paint) {
+      this.river.update(frame);
+      this.paint(frame.size);
+      this.canvas.classList.add('is-painted');
     }
   }
 
-  splash(x: number, y: number): void {
-    if (this.worker) this.worker.postMessage({ x, y });
-    else this.ring?.splash(x, y);
+  send(event: WaterEvent): void {
+    if (this.worker) this.worker.postMessage({ event });
+    else if (this.river) {
+      const [kind, ...values] = event;
+      (this.river[kind] as (...args: number[]) => void)(...values);
+    }
   }
 }

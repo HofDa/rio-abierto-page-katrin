@@ -1,10 +1,18 @@
-import { Water } from './water';
 import type { MusicSyncState } from './audio';
 import type { ChoreographyId } from './data/content';
-import { dance, greeting, moveHand, type HandMotion } from './dance';
-import { makeHand, drawHand } from './hand-art';
+import { Water } from './water';
 
-const PAIR_COUNT = 8;
+const PLACES = 8;
+/** Depths of the water: beside the record, in the middle and at the far bank. */
+const DEPTHS = 3;
+/** The stuck record plays this long before the needle jumps back. */
+const LOOP_SECONDS = 1.1;
+/** Nobody has to solve a riddle. After a while the record gets going by itself. */
+const LOOSEN_AFTER = 14;
+const NEEDLE = { x: 358, y: -112 };
+/** After the music stops the water takes three slow breaths and then lies still. */
+const BREATH_SECONDS = 10.5;
+const REST_SECONDS = 3 * BREATH_SECONDS;
 const DEG2RAD = Math.PI / 180;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -15,24 +23,25 @@ function fmt(n: number): string {
 export interface TurntableCallbacks {
   sampleSync: () => MusicSyncState;
   onPulse?: (sync: MusicSyncState) => void;
-  onSplash?: (pair: number) => void;
+  /** A hand reached one of the places, at one of three depths. */
+  onSplash?: (place: number, depth: number) => void;
+  /** All eight places around the ring have been touched. */
+  onCircle?: () => void;
   onGrab: () => void;
   onScratch: (turns: number, elapsed: number) => void;
   onRelease: () => void;
 }
 
-export class TurntableHandsEngine {
+export class Turntable {
   private svg: SVGSVGElement;
   private platterGroup: SVGGElement;
-  private ctx: CanvasRenderingContext2D;
   private pulseRingOuter: SVGCircleElement;
   private pulseRingInner: SVGCircleElement;
-  private ring: Water;
-  private beat = 0;
+  private arm: SVGGElement | null;
+  private water: Water;
+  private size = 0;
   private callbacks: TurntableCallbacks;
 
-  private motion: HandMotion[] = [];
-  private hands: ReturnType<typeof makeHand>[] = [];
   private rafId: number | null = null;
   private lastTs = 0;
 
@@ -41,13 +50,26 @@ export class TurntableHandsEngine {
   private reducedMotion = false;
 
   private platterDeg = -12;
+  /** Every turn the record has made, forwards or backwards. It drives the river. */
+  private spin = 0;
   private spinBoostVel = 0;
   private currentChoreo: ChoreographyId = 'apertura';
-  private transition = 1;
 
-  private greetings: number[] = [];
-  private pointerActive = false;
-  private pointerAngleRad = 0;
+  private wake?: { x: number; y: number };
+  private waterPointer: number | null = null;
+  private lastPlace = -1;
+  private lit = new Set<number>();
+  private closedAt = -Infinity;
+
+  /** Seconds since the page opened with a stuck record. */
+  private stuckFor?: number;
+  /** How much of its speed the platter has, from standing still to 1. */
+  private drive = 1;
+  private restFor = 0;
+  private rest = 0;
+  private lastBeat?: number;
+  /** Musical time that also runs on while the music rests, so that every wave can finish. */
+  private waterBeat = 0;
   private dragPointer: number | null = null;
   private dragTime = 0;
   private dragLastAngleRad = 0;
@@ -59,37 +81,37 @@ export class TurntableHandsEngine {
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (this.reducedMotion) {
       this.isPlaying = false;
+      this.drive = 0;
+    } else {
+      this.stuckFor = 0;
     }
 
     const platter = svg.querySelector<SVGGElement>('#turntable-platter-rotator');
     const pOuter = svg.querySelector<SVGCircleElement>('#vinyl-pulse-outer');
     const pInner = svg.querySelector<SVGCircleElement>('#vinyl-pulse-inner');
     const water = svg.parentElement?.querySelector<HTMLCanvasElement>('.mosaic-ring');
-    const canvas = svg.parentElement?.querySelector<HTMLCanvasElement>('.dancing-hands');
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !water || !ctx || !platter || !pOuter || !pInner) {
+    if (!water || !platter || !pOuter || !pInner) {
       throw new Error('Missing required turntable SVG layers');
     }
 
-    this.ring = new Water(water, PAIR_COUNT);
+    this.water = new Water(water);
+    if (this.stuckFor !== undefined) this.water.send(['stick']);
     this.platterGroup = platter;
-    this.ctx = ctx;
     this.pulseRingOuter = pOuter;
     this.pulseRingInner = pInner;
+    this.arm = svg.querySelector('.svg-tonearm-rig');
 
     this.buildStaticVinylDetails();
-    const resize = () => {
-      const size = Math.round(canvas.clientWidth * Math.min(2, window.devicePixelRatio));
-      if (canvas.width === size && canvas.height === size) return;
-      canvas.width = canvas.height = size;
-      ctx.setTransform(size / 1200, 0, 0, size / 1200, size / 2, size / 2);
-      if (this.hands.length) this.paint();
-    };
-    new ResizeObserver(resize).observe(canvas);
-    resize();
+    // Measure the drawing above the water, since the water may replace its canvas.
+    const measure = () =>
+      Math.round(svg.getBoundingClientRect().width * Math.min(2, window.devicePixelRatio));
+    this.size = measure();
+    new ResizeObserver(() => {
+      if (this.size === measure()) return;
+      this.size = measure();
+      this.refresh();
+    }).observe(svg);
     this.bindPointerInteractions();
-
-    this.renderFrame(0.016);
   }
 
   private buildStaticVinylDetails(): void {
@@ -160,16 +182,6 @@ export class TurntableHandsEngine {
     }
   }
 
-  private paint(): void {
-    this.ring.draw({
-      size: this.ctx.canvas.width,
-      beat: this.beat,
-      tips: this.isPlaying ? this.hands.map(h => ({ x: h.tipX, y: h.tipY, glow: h.glow })) : [],
-    });
-    this.ctx.clearRect(-600, -600, 1200, 1200);
-    for (const hand of this.hands) drawHand(this.ctx, hand);
-  }
-
   private getPointerPolar(ev: PointerEvent): { r: number; angleRad: number } {
     const rect = this.svg.getBoundingClientRect();
     const cx = rect.left + rect.width * 0.5;
@@ -186,8 +198,9 @@ export class TurntableHandsEngine {
   private bindPointerInteractions(): void {
     this.svg.addEventListener('pointermove', (ev) => {
       const { r, angleRad } = this.getPointerPolar(ev);
-      this.pointerAngleRad = angleRad;
-      this.pointerActive = r > 360 && r < 625;
+      const onWater = r > 394 && r <= 588;
+      this.wake = onWater ? { x: Math.cos(angleRad) * r, y: Math.sin(angleRad) * r } : undefined;
+      if (onWater && ev.pointerId === this.waterPointer) this.touchWater(r, angleRad);
 
       if (ev.pointerId === this.dragPointer) {
         const elapsed = Math.max(.001, (ev.timeStamp - this.dragTime) / 1000);
@@ -198,22 +211,23 @@ export class TurntableHandsEngine {
         // A stroke passing through the spindle has no meaningful angle.
         if (r < 90) delta = 0;
         const deltaDeg = delta / DEG2RAD;
-        this.platterDeg = (this.platterDeg + deltaDeg) % 360;
-        if (!this.isPlaying) this.platterGroup.setAttribute('transform', `rotate(${this.platterDeg})`);
+        this.turn(deltaDeg);
         this.dragVelocityDeg = Math.max(-140, Math.min(140, deltaDeg / elapsed));
         this.dragLastAngleRad = angleRad;
         this.callbacks.onScratch(delta / (2 * Math.PI), elapsed);
+        this.refresh();
       }
     });
 
     this.svg.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || this.dragPointer !== null) return;
       const { r, angleRad } = this.getPointerPolar(ev);
-      if (this.isPlaying && r > 394 && r <= 588) {
-        this.ring.splash(Math.cos(angleRad) * r, Math.sin(angleRad) * r);
-        const pair = (Math.round(angleRad * PAIR_COUNT / (2 * Math.PI)) + PAIR_COUNT) % PAIR_COUNT;
-        this.greetings[pair] = this.beat;
-        this.callbacks.onSplash?.(pair);
+      this.stirRest();
+      if (this.rafId !== null && r > 394 && r <= 588 && this.waterPointer === null) {
+        this.waterPointer = ev.pointerId;
+        this.lastPlace = -1;
+        this.svg.setPointerCapture(ev.pointerId);
+        this.touchWater(r, angleRad);
       }
       // Direct turntable vinyl platter scrub inside the turntable rim (R = 258..392)
       if (r >= 258 && r <= 394) {
@@ -229,6 +243,9 @@ export class TurntableHandsEngine {
 
     const endDrag = (ev: PointerEvent) => {
       if (this.dragPointer === ev.pointerId) this.releaseRecord();
+      if (this.waterPointer === ev.pointerId) this.waterPointer = null;
+      // A finger leaves the water when it lifts. A mouse still hovers there.
+      if (ev.pointerType !== 'mouse') this.wake = undefined;
     };
 
     this.svg.addEventListener('pointerup', endDrag);
@@ -236,8 +253,67 @@ export class TurntableHandsEngine {
     this.svg.addEventListener('lostpointercapture', endDrag);
     window.addEventListener('blur', () => this.releaseRecord());
     this.svg.addEventListener('pointerleave', () => {
-      this.pointerActive = false;
+      this.wake = undefined;
     });
+  }
+
+  /** Each of the eight places around the ring answers with its own note, deep beside the record and high at the bank. */
+  private touchWater(r: number, angleRad: number) {
+    const place = (Math.round(angleRad * PLACES / (2 * Math.PI)) + PLACES) % PLACES;
+    const depth = Math.max(0, Math.min(DEPTHS - 1, Math.floor((r - 394) / 194 * DEPTHS)));
+    const spot = place * DEPTHS + depth;
+    if (spot === this.lastPlace) return;
+    const first = this.lastPlace < 0;
+    this.lastPlace = spot;
+    this.water.send(['splash', Math.cos(angleRad) * r, Math.sin(angleRad) * r, first ? 1.7 : 1]);
+    if (!this.isPlaying) return;
+    this.callbacks.onSplash?.(place, depth);
+    this.light(place);
+  }
+
+  /** Touched places keep glowing. Eight of them close the circle, and then it starts again. */
+  private light(place: number) {
+    if (this.lit.has(place) || this.waterBeat - this.closedAt < 6) return;
+    this.lit.add(place);
+    this.water.send(['lamp', place]);
+    if (this.lit.size < PLACES) return;
+    this.lit.clear();
+    this.closedAt = this.waterBeat;
+    this.water.send(['close']);
+    this.callbacks.onCircle?.();
+  }
+
+  /** Free the stuck record, starting where it was touched. Returns whether it was stuck at all. */
+  public loosen(ev?: PointerEvent): boolean {
+    if (this.stuckFor === undefined) return false;
+    this.stuckFor = undefined;
+    const { r, angleRad } = ev ? this.getPointerPolar(ev) : { r: 0, angleRad: 0 };
+    // A touch elsewhere on the page frees the nearest edge of the ring.
+    const reach = Math.min(r, 588);
+    this.water.send(ev
+      ? ['loosen', Math.cos(angleRad) * reach, Math.sin(angleRad) * reach]
+      : ['loosen', NEEDLE.x, NEEDLE.y]);
+    return true;
+  }
+
+  /** Let the river take on a feeling for a while, starting where the word fell in. */
+  public feel(index: number, x: number, y: number): void {
+    this.water.send(['feel', index]);
+    this.water.send(['splash', x, y, 2]);
+    this.stirRest();
+    this.refresh();
+  }
+
+  /** Any touch on the resting water is worth one more breath. */
+  private stirRest(): void {
+    if (this.isPlaying || this.reducedMotion) return;
+    if (this.restFor > REST_SECONDS - BREATH_SECONDS) this.restFor -= BREATH_SECONDS;
+    this.run();
+  }
+
+  private turn(degrees: number) {
+    this.platterDeg = (this.platterDeg + degrees) % 360;
+    this.spin += degrees / 360;
   }
 
   private releaseRecord() {
@@ -252,46 +328,57 @@ export class TurntableHandsEngine {
   }
 
   public start(): void {
-    if (!this.isPlaying || this.rafId !== null) return;
+    if (this.isPlaying) this.run();
+  }
+
+  /** Repaint after a change while no animation is running. */
+  private refresh(): void {
+    if (this.rafId === null) this.renderFrame(0);
+  }
+
+  private run(): void {
+    if (this.rafId !== null) return;
     this.lastTs = performance.now();
     const tick = (now: number) => {
       const dt = Math.max(0, Math.min((now - this.lastTs) / 1000, 0.25));
       this.lastTs = now;
       this.renderFrame(dt);
-      this.rafId = requestAnimationFrame(tick);
+      const resting = !this.isPlaying && this.restFor >= REST_SECONDS;
+      this.rafId = resting ? null : requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
   }
 
   public setChoreography(next: ChoreographyId, withCueImpulse = true): void {
     this.releaseRecord();
-    if (next !== this.currentChoreo) {
-      this.currentChoreo = next;
-      this.transition = 0;
-    }
+    this.currentChoreo = next;
     if (this.isPlaying && withCueImpulse && !this.reducedMotion) {
       this.spinBoostVel = Math.min(this.spinBoostVel + 52, 78);
     }
-    if (!this.isPlaying) {
-      this.transition = 1;
-      this.renderFrame(0);
-    }
+    this.stirRest();
+    this.refresh();
   }
 
   public setPlaying(playing: boolean): void {
     this.releaseRecord();
     this.isPlaying = playing;
-    if (playing) {
-      this.start();
+    this.restFor = 0;
+    if (!playing) this.spinBoostVel = 0;
+    if (playing || !this.reducedMotion) {
+      this.run();
     } else if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
-      this.spinBoostVel = 0;
     }
   }
 
   public getPlaying(): boolean {
     return this.isPlaying;
+  }
+
+  /** The music has stopped and the water breathes. */
+  public isResting(): boolean {
+    return !this.isPlaying && !this.reducedMotion;
   }
 
   public setSpeed(rpm: 33 | 45): void {
@@ -305,36 +392,63 @@ export class TurntableHandsEngine {
     return this.speedMode;
   }
 
+  /** While the record is stuck it turns a little and falls back into the same groove. */
+  private skip(dt: number, bpm: number) {
+    if (this.stuckFor === undefined || !this.isPlaying || this.dragPointer !== null) return;
+    const loops = Math.floor(this.stuckFor / LOOP_SECONDS);
+    this.stuckFor += dt;
+    if (this.stuckFor > LOOSEN_AFTER) this.loosen();
+    else if (Math.floor(this.stuckFor / LOOP_SECONDS) > loops) {
+      this.turn(-bpm / 88 * 11.5 * LOOP_SECONDS);
+      this.arm?.animate([{ translate: '0 0' }, { translate: '7px -6px' }, { translate: '0 0' }], 190);
+    }
+  }
+
+  /** Follow the music while it plays. Without it the water breathes on its own, slower and slower. */
+  private breathe(dt: number, sync: MusicSyncState): number {
+    this.waterBeat += sync.beatFloat - (this.lastBeat ?? sync.beatFloat);
+    this.lastBeat = sync.beatFloat;
+    const resting = !this.isPlaying && !this.reducedMotion;
+    this.rest += ((resting ? 1 : 0) - this.rest) * (1 - Math.exp(-dt / (resting ? 1.6 : .5)));
+    if (resting) {
+      this.restFor += dt;
+      const calm = Math.min(1, (REST_SECONDS - this.restFor) / 6);
+      this.waterBeat += dt * sync.bpm / 60 * (.28 + .72 * Math.exp(-this.restFor / 1.2)) * Math.max(0, calm);
+    }
+    const chest = (1 - Math.cos(this.restFor / BREATH_SECONDS * 2 * Math.PI)) / 2;
+    return sync.phraseBreath + (chest - sync.phraseBreath) * this.rest;
+  }
+
   private renderFrame(dt: number): void {
     const sync = this.callbacks.sampleSync();
 
-    if (this.isPlaying && this.dragPointer === null) {
+    // The platter coasts to a stop and picks up speed again. It never freezes in place.
+    this.drive += ((this.isPlaying ? 1 : 0) - this.drive) * (1 - Math.exp(-dt / (this.isPlaying ? .3 : .7)));
+    if (this.dragPointer === null) {
       const baseDegPerSec = (sync.bpm / 88) * 11.5;
-      this.platterDeg = (this.platterDeg + (baseDegPerSec + this.spinBoostVel) * dt) % 360;
+      this.turn((baseDegPerSec * this.drive + this.spinBoostVel) * dt);
     }
+    this.skip(dt, sync.bpm);
+    const breath = this.breathe(dt, sync);
 
     this.spinBoostVel *= Math.exp(-3.4 * dt);
     if (Math.abs(this.spinBoostVel) < 0.02) this.spinBoostVel = 0;
 
     this.platterGroup.setAttribute('transform', `rotate(${this.platterDeg.toFixed(2)})`);
 
-    // Bring a new phrase in from the actual pose, even after rapid channel changes.
-    this.transition = Math.min(1, this.transition + dt * 2);
-    const step = dt * (0.18 + this.transition * 0.82);
-    for (let index = 0; index < PAIR_COUNT * 2; index++) {
-      const pair = Math.floor(index / 2);
-      const side = index % 2 === 0 ? 1 : -1;
-      const gesture = dance(this.currentChoreo, pair, side, sync);
-      const target = greeting(gesture, sync.beatFloat - (this.greetings[pair] ?? -Infinity), side);
-      const angle = pair * 2 * Math.PI / PAIR_COUNT + side * target.gap * DEG2RAD;
-      const proximity = this.pointerActive ? Math.max(0, Math.cos(angle - this.pointerAngleRad)) ** 24 : 0;
-      const motion = moveHand(this.isPlaying ? this.motion[index] : undefined, target, pair, side, sync, proximity, step);
-      const hand = makeHand(motion, pair, side);
-      this.motion[index] = motion;
-      this.hands[index] = hand;
+    for (const { pulse, strength, place = 0, pitch } of sync.hits) {
+      if (pulse === 'kick') this.water.send(['ring', strength]);
+      if (pulse === 'melody') {
+        // High notes fall into the water further from the record.
+        const across = Math.min(.88, Math.max(.12, (pitch - 52) / 36));
+        this.water.send(['drop', (place + (pitch % 5 - 2) * .09) / PLACES, across, strength]);
+      }
     }
-    this.beat = sync.beatFloat;
-    this.paint();
+    this.water.draw({
+      size: this.size, beat: this.waterBeat, spin: this.spin, mood: this.currentChoreo,
+      breath, accent: sync.accentPulse, rest: this.rest,
+      pointer: this.rafId === null ? undefined : this.wake, still: this.rafId === null,
+    });
 
     // Beat-synchronized vinyl rings inside the turntable platter
     const outerR = 340 + sync.kickPulse * 10 + sync.melodyPulse * 4;

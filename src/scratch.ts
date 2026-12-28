@@ -50,6 +50,7 @@ export class ScratchPlayer {
   private loading?: AbortController;
   private record?: { forward: AudioBuffer; reverse: AudioBuffer };
   private stroke?: Stroke;
+  private groove?: { source: AudioBufferSourceNode; gain: GainNode };
   /** Typical time between pointer events. A busy phone may only manage ten a second. */
   private interval = .025;
 
@@ -139,7 +140,37 @@ export class ScratchPlayer {
     stroke.time = now;
   }
 
+  /**
+   * Play the same short groove a few times, the way a stuck record does.
+   * Returns its length in seconds, or 0 when the record is not here yet.
+   */
+  stutter(at: number, position: number, length: number, times: number): number {
+    if (!this.ctx || !this.out || !this.record) return 0;
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.record.forward;
+    source.loop = true;
+    source.loopStart = position;
+    source.loopEnd = position + length;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(gain).connect(this.out);
+    // Every jump back lands with a small dip, so that it knocks but does not crack.
+    for (let i = 0; i < times; i++) {
+      gain.gain.setTargetAtTime(.95, at + i * length, .004);
+      gain.gain.setTargetAtTime(0, at + (i + 1) * length - .03, .008);
+    }
+    source.start(at, position);
+    source.stop(at + times * length + .03);
+    this.groove = { source, gain };
+    return times * length;
+  }
+
   stop() {
+    if (this.ctx && this.groove) {
+      this.groove.gain.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.groove.gain.gain.setTargetAtTime(0, this.ctx.currentTime, .006);
+      this.groove = undefined;
+    }
     if (!this.ctx || !this.stroke) return;
     const { source, gain } = this.stroke;
     const now = this.ctx.currentTime;

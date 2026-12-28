@@ -11,7 +11,7 @@ for (const [id, song] of Object.entries(SONGS)) {
         assert.equal(pattern.length, song.beats * song.division);
       }
     }
-    const pairs = new Set();
+    const places = new Set();
     // Play beyond the first cycle since human timing varies on each pass.
     for (let bar = 0; bar < 64; bar++) {
       const notes = arrangeBar(id, bar);
@@ -24,10 +24,10 @@ for (const [id, song] of Object.entries(SONGS)) {
         assert.ok(note.volume > 0 && note.volume <= 1.05);
         assert.ok(note.length > 0 && Math.abs(note.pan) <= 1);
         assert.ok(Number.isInteger(note.pitch) && note.pitch >= 0 && note.pitch <= 127);
-        if (note.pulse === 'melody') pairs.add(note.pair);
+        if (note.pulse === 'melody') places.add(note.place);
       }
     }
-    assert.deepEqual([...pairs].sort(), [0, 1, 2, 3, 4, 5, 6, 7]);
+    assert.deepEqual([...places].sort(), [0, 1, 2, 3, 4, 5, 6, 7]);
   });
 }
 
@@ -103,4 +103,79 @@ test('scratching moves the needle both ways and resumes where it was released', 
   // Changing the record or stopping the motor lets go of it.
   engine.setTrack('contact');
   assert.ok(advance(1000).trackBeat > 1);
+});
+
+function audibleEngine(t) {
+  let ms = 0, tick;
+  t.mock.method(performance, 'now', () => ms);
+  globalThis.window = { setInterval(fn) { tick = fn; } };
+  t.after(() => { delete globalThis.window; });
+  const engine = new SynchronizedGrooveEngine();
+  const played = [];
+  // Stand in for the sound card, so that every note can be read.
+  Object.assign(engine, {
+    soundOn: true, audioClock: true, ctx: { state: 'running', get currentTime() { return ms / 1000; } },
+    ensemble: {
+      play: (note, at) => played.push({ ...note, at }), setBrightness() {}, setAudible() {}, fadeVoices() {}, click() {},
+    },
+  });
+  const advance = (elapsed, step = 25) => {
+    for (const end = ms + elapsed; ms < end;) { ms += step; tick(); }
+    return engine.sampleSync();
+  };
+  return { engine, played, advance };
+}
+
+test('the river sounds from the earth beside the record up to the head at the bank', t => {
+  const { engine, played, advance } = audibleEngine(t);
+  for (const track of Object.keys(SONGS)) {
+    engine.setTrack(track);
+    const pitches = [0, 1, 2].map(depth => Array.from({ length: 8 }, (_, place) => {
+      advance(100);
+      played.length = 0;
+      engine.playRipple(place, depth);
+      assert.equal(played.length, 2, 'two notes answer');
+      assert.ok(played.every(n => n.pitch < 104 && Math.abs(n.pan) <= .69));
+      return played.map(n => n.pitch).filter(Boolean);
+    }).flat());
+    const mean = values => values.reduce((a, b) => a + b) / values.length;
+    assert.ok(Math.max(...pitches[0]) < Math.min(...pitches[1]), track + ' keeps the lowest voice below');
+    assert.ok(mean(pitches[2]) > mean(pitches[1]) + 8, track + ' rises towards the bank');
+  }
+});
+
+test('the closing circle gives all eight places a voice, rising in one chord', t => {
+  const { engine, played, advance } = audibleEngine(t);
+  advance(500);
+  played.length = 0;
+  engine.playCircle();
+  const climb = played.filter(n => n.voice === 'bass' || n.voice === 'marimba');
+  assert.equal(climb.length, 8);
+  for (let i = 1; i < 8; i++) assert.ok(climb[i].pitch > climb[i - 1].pitch && climb[i].at > climb[i - 1].at);
+});
+
+test('a feeling bends the tempo and the music finds its way back', t => {
+  const { engine, played, advance } = audibleEngine(t);
+  const tempo = () => {
+    const from = advance(25).beatFloat;
+    return (advance(1000).beatFloat - from) * 60;
+  };
+  // Start the song again now that somebody is listening.
+  engine.setTrack('method');
+  played.length = 0;
+  engine.setTrack('home');
+  advance(100);
+  assert.ok(Math.abs(tempo() - 88) < .01);
+  engine.feel(0);
+  advance(2500);
+  assert.ok(Math.abs(tempo() - 88 * .85) < .8, 'slower for the tired');
+  assert.equal(engine.getCurrentBpm(), 88);
+  advance(30000);
+  assert.ok(Math.abs(tempo() - 88) < .01, 'back at full pace');
+  // Not a single note is lost or doubled while the tempo moves.
+  const beats = engine.sampleSync().trackBeat;
+  const expected = [];
+  for (let bar = 0; bar * 4 < beats - 1; bar++) for (const n of arrangeBar('home', bar)) if (bar * 4 + n.beat < beats - 1) expected.push(n.voice + n.pitch);
+  const heard = played.slice(0, expected.length).map(n => n.voice + n.pitch);
+  assert.deepEqual(heard.sort(), expected.sort());
 });

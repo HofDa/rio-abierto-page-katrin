@@ -9,7 +9,8 @@ import {
   type TrackId,
   type TrackMeta,
 } from './data/content';
-import { TurntableHandsEngine } from './hands';
+import { RingText } from './ring-text';
+import { Turntable } from './turntable';
 
 function detectInitialLang(): Lang {
   const param = new URLSearchParams(window.location.search).get('lang');
@@ -38,7 +39,10 @@ class RioAbiertoTurntableApp {
   private activeTrack: TrackId = 'home';
 
   private groove: SynchronizedGrooveEngine;
-  private engine: TurntableHandsEngine;
+  private engine: Turntable;
+  private ringText: RingText;
+  /** The question at the start waits for an answer, or for any other way in. */
+  private arriving = true;
 
   // Key DOM refs
   private shell = document.getElementById('app') as HTMLElement;
@@ -79,21 +83,37 @@ class RioAbiertoTurntableApp {
       this.syncSoundUI(active, armed);
     });
 
-    this.engine = new TurntableHandsEngine(svg, {
+    this.engine = new Turntable(svg, {
       sampleSync: () => this.groove.sampleSync(),
       onPulse: (sync) => this.updateVuMeter(sync),
-      onSplash: (pair) => this.groove.playRipple(pair),
-      onGrab: () => this.groove.beginScratch(),
+      onSplash: (place, depth) => {
+        this.endArrival();
+        this.groove.playRipple(place, depth);
+      },
+      onCircle: () => {
+        this.groove.playCircle();
+        this.ringText.say(UI_STRINGS[this.lang].circleClosed, 6);
+      },
+      onGrab: () => {
+        this.endArrival();
+        this.groove.beginScratch();
+      },
       onScratch: (turns, elapsed) => this.groove.scratchBy(turns, elapsed),
       onRelease: () => this.groove.endScratch(),
     });
+
+    this.ringText = new RingText(
+      svg,
+      document.getElementById('ring-text') as unknown as SVGGElement,
+      document.getElementById('ring-status') as HTMLElement,
+    );
 
     this.groove.setPlaying(this.engine.getPlaying());
 
     this.buildMixerChannels();
     this.buildDiscDots();
     this.bindControls();
-    this.bindFirstGestureAudioUnlock();
+    this.bindFirstGesture();
     this.bindKeyboard();
 
     this.syncLanguageUI();
@@ -157,21 +177,28 @@ class RioAbiertoTurntableApp {
     });
   }
 
-  /** Smoothly unlocks synchronized Web Audio on the visitor's first tap/click anywhere on the deck */
-  private bindFirstGestureAudioUnlock(): void {
-    const unlock = (ev: Event) => {
-      // The sound button and its shortcut handle their own first gesture.
-      const target = ev.target as HTMLElement | null;
-      if (target && target.closest('#sound-toggle-btn')) return;
-      if (ev instanceof KeyboardEvent && ev.key.toLowerCase() === 'm') return;
+  /** The first touch or key anywhere sets the stuck record free and lets the music in. */
+  private bindFirstGesture(): void {
+    const start = (ev: Event) => {
+      const key = ev instanceof KeyboardEvent ? ev.key : '';
+      const modified = ev instanceof KeyboardEvent && (ev.ctrlKey || ev.metaKey || ev.altKey);
+      if (modified || ['Tab', 'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'Escape'].includes(key)) return;
+      if (this.engine.loosen(ev instanceof PointerEvent ? ev : undefined)) this.groove.free();
+      // The buttons for sound and pause, and their shortcuts, handle their own first gesture.
+      const target = ev.target instanceof Element ? ev.target : document.body;
+      if (target.closest('#sound-toggle-btn, #play-toggle-btn')) return;
+      if (key.toLowerCase() === 'm' || (key === ' ' && target === document.body)) return;
       if (this.groove.unlockIfArmed()) {
         this.syncSoundUI(true, false);
       }
-      window.removeEventListener('pointerdown', unlock, true);
-      window.removeEventListener('keydown', unlock, true);
+      window.removeEventListener('pointerdown', start, true);
+      window.removeEventListener('keydown', start, true);
     };
-    window.addEventListener('pointerdown', unlock, true);
-    window.addEventListener('keydown', unlock, true);
+    window.addEventListener('pointerdown', start, true);
+    window.addEventListener('keydown', start, true);
+    for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
+      window.addEventListener(type, () => this.groove.wake(), true);
+    }
   }
 
   private bindControls(): void {
@@ -184,23 +211,12 @@ class RioAbiertoTurntableApp {
       btn.addEventListener('click', () => {
         const nextLang = btn.dataset.lang as Lang | undefined;
         if (!nextLang || nextLang === this.lang) return;
-        this.lang = nextLang;
         this.groove.unlockIfArmed();
-        this.groove.playDetentClick(1.18);
-        this.syncLanguageUI();
-        this.renderCenterContent(this.activeTrack);
-        this.updateReadouts();
+        this.setLanguage(nextLang);
       });
     });
 
-    this.playBtn.addEventListener('click', () => {
-      const nextPlaying = !this.engine.getPlaying();
-      this.engine.setPlaying(nextPlaying);
-      this.groove.setPlaying(nextPlaying);
-      if (nextPlaying) this.groove.unlockIfArmed();
-      this.groove.playDetentClick(nextPlaying ? 1.05 : 0.82);
-      this.syncPlayUI();
-    });
+    this.playBtn.addEventListener('click', () => this.togglePlaying());
 
     this.rpmBtn.addEventListener('click', () => {
       const nextRpm: 33 | 45 = this.engine.getSpeed() === 33 ? 45 : 33;
@@ -244,11 +260,7 @@ class RioAbiertoTurntableApp {
 
       if (ev.key === ' ' && (!target || target === document.body)) {
         ev.preventDefault();
-        const nextPlaying = !this.engine.getPlaying();
-        this.engine.setPlaying(nextPlaying);
-        this.groove.setPlaying(nextPlaying);
-        this.groove.playDetentClick(nextPlaying ? 1.05 : 0.82);
-        this.syncPlayUI();
+        this.togglePlaying();
         return;
       }
 
@@ -260,14 +272,45 @@ class RioAbiertoTurntableApp {
 
       if (ev.key === 'l' || ev.key === 'L') {
         const order: Lang[] = ['de', 'it', 'en'];
-        const nextLang = order[(order.indexOf(this.lang) + 1) % order.length];
-        this.lang = nextLang;
-        this.groove.playDetentClick(1.18);
-        this.syncLanguageUI();
-        this.renderCenterContent(this.activeTrack);
-        this.updateReadouts();
+        this.setLanguage(order[(order.indexOf(this.lang) + 1) % order.length]);
       }
     });
+  }
+
+  private setLanguage(next: Lang): void {
+    this.lang = next;
+    this.groove.playDetentClick(1.18);
+    this.syncLanguageUI();
+    this.renderCenterContent(this.activeTrack);
+    this.updateReadouts();
+  }
+
+  private togglePlaying(): void {
+    const playing = !this.engine.getPlaying();
+    this.groove.setPlaying(playing);
+    this.engine.setPlaying(playing);
+    if (playing) this.groove.unlockIfArmed();
+    this.groove.playDetentClick(playing ? 1.05 : 0.82);
+    this.syncPlayUI();
+    if (this.arriving) return;
+    if (this.engine.isResting()) this.ringText.say(UI_STRINGS[this.lang].stillness, 7);
+    else this.ringText.clear();
+  }
+
+  private askArrival(): void {
+    const { arrivalQuestion, arrivalWords } = UI_STRINGS[this.lang];
+    this.ringText.ask(arrivalQuestion, arrivalWords, (index, x, y) => {
+      this.arriving = false;
+      this.engine.feel(index, x, y);
+      this.groove.feel(index);
+      this.ringText.say(UI_STRINGS[this.lang].arrivalReplies[index]);
+    });
+  }
+
+  private endArrival(): void {
+    if (!this.arriving) return;
+    this.arriving = false;
+    this.ringText.clear();
   }
 
   private syncPlayUI(): void {
@@ -324,9 +367,11 @@ class RioAbiertoTurntableApp {
     });
 
     this.syncPlayUI();
+    if (this.arriving) this.askArrival();
   }
 
   private selectTrack(id: TrackId): void {
+    this.endArrival();
     if (id === this.activeTrack) {
       this.engine.setChoreography(this.getTrackMeta(id).choreography, true);
       this.groove.playDetentClick(1.0);
@@ -358,7 +403,7 @@ class RioAbiertoTurntableApp {
     // Glide SVG brass tonearm smoothly across the turntable vinyl grooves
     this.tonearmEl.style.transform = `rotate(${meta.tonearmDeg}deg)`;
 
-    // Switch synchronized music groove & hand-pair choreography together
+    // Switch the music and the character of the river together
     this.groove.setTrack(id);
     this.engine.setChoreography(meta.choreography, opts.animate);
 
@@ -456,6 +501,17 @@ class RioAbiertoTurntableApp {
       pill.append(emailSpan, copyBtn);
       frag.appendChild(mailLink);
       details.appendChild(pill);
+
+      const instagram = el('a', 'contact-instagram');
+      instagram.href = `https://www.instagram.com/${CONTACT_INFO.instagram}/`;
+      instagram.target = '_blank';
+      instagram.rel = 'noopener';
+      instagram.setAttribute('aria-label', `Instagram: @${CONTACT_INFO.instagram}`);
+      instagram.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">
+        <rect x="1.5" y="1.5" width="13" height="13" rx="3.8" /><circle cx="8" cy="8" r="3.1" />
+        <circle class="dot" cx="11.7" cy="4.3" r=".9" /></svg>`;
+      instagram.append(`@${CONTACT_INFO.instagram}`);
+      details.appendChild(instagram);
       details.appendChild(el('p', 'disc-meta', `${data.locationLine ?? ''} · ${ui.languagesSpoken}`));
     } else {
       if (data.locationLine) {

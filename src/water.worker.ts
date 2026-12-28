@@ -1,21 +1,21 @@
-import { MosaicRing, type WaterFrame } from './mosaic';
+import { createPainter, type Painter } from './painter';
+import { River, type WaterFrame } from './river';
+import type { WaterEvent } from './water';
 
-type WaterMessage =
-  | { surface: OffscreenCanvas; pairs: number }
-  | { frame: WaterFrame }
-  | { x: number; y: number };
+type WaterMessage = { surface: OffscreenCanvas } | { frame: WaterFrame } | { event: WaterEvent };
 
-let ctx: OffscreenCanvasRenderingContext2D;
-let ring: MosaicRing;
+const river = new River();
+let paint: Painter;
 
 self.onmessage = ({ data }: MessageEvent<WaterMessage>) => {
   if ('surface' in data) {
-    ctx = data.surface.getContext('2d')!;
-    ring = new MosaicRing(data.pairs);
+    paint = createPainter(data.surface, river);
   } else if ('frame' in data) {
-    ring.render(ctx, data.frame);
+    river.update(data.frame);
+    paint(data.frame.size);
     self.postMessage(data.frame.beat);
   } else {
-    ring.splash(data.x, data.y);
+    const [kind, ...values] = data.event;
+    (river[kind] as (...args: number[]) => void)(...values);
   }
 };

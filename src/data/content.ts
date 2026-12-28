@@ -47,6 +47,12 @@ export interface UiStrings {
   languagesSpoken: string;
   channelPrefix: string;
   hintKeys: string;
+  arrivalQuestion: string;
+  /** Tired, restless, curious, happy and calm, in the order of FEELINGS. */
+  arrivalWords: string[];
+  arrivalReplies: string[];
+  circleClosed: string;
+  stillness: string;
 }
 
 export interface TrackMeta {
@@ -63,10 +69,12 @@ export interface TrackMeta {
 
 export const CONTACT_INFO = {
   name: 'Katrin Unterhofer',
+  // A placeholder until Katrin has decided on an address.
   email: 'kontakt@katrin-unterhofer.it',
-  regionDe: 'Meran · Südtirol',
-  regionIt: 'Merano · Alto Adige',
-  regionEn: 'Merano · South Tyrol',
+  instagram: 'unterhoferkatrin',
+  regionDe: 'Bozen · Südtirol',
+  regionIt: 'Bolzano · Alto Adige',
+  regionEn: 'Bolzano · South Tyrol',
 };
 
 export const TRACKS: TrackMeta[] = [
@@ -118,7 +126,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     regionLabel: 'SÜDTIROL',
     mixerBrandSub: 'RÍO ABIERTO · SÜDTIROL',
     sideLabel: 'SEITE A',
-    ringArcTop: 'RÍO ABIERTO · KATRIN UNTERHOFER · MERAN · SÜDTIROL',
+    ringArcTop: 'RÍO ABIERTO · KATRIN UNTERHOFER · BOZEN · SÜDTIROL',
     ringArcBottom: 'BEWEGUNG · MUSIK · ATEM · PRÄSENZ · LEBENSFREUDE',
     playLabel: 'Drehen',
     pauseLabel: 'Pause',
@@ -131,13 +139,24 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     languagesSpoken: 'DE · IT · EN',
     channelPrefix: 'CH',
     hintKeys: 'Platte scratchen · Tasten 1–5 · Leertaste',
+    arrivalQuestion: 'Wie kommst du heute an?',
+    arrivalWords: ['müde', 'unruhig', 'neugierig', 'froh', 'ruhig'],
+    arrivalReplies: [
+      'Dann ganz sanft.',
+      'Dann darf es wild sein.',
+      'Dann schau, was kommt.',
+      'Dann lass es tanzen.',
+      'Dann hören wir hin.',
+    ],
+    circleClosed: 'Jede Stimme hat ihren Platz.',
+    stillness: 'Stille · drei Atemzüge',
   },
   it: {
     htmlTitle: 'Katrin Unterhofer — Istruttrice Certificata Rio Abierto',
     regionLabel: 'ALTO ADIGE',
     mixerBrandSub: 'RÍO ABIERTO · ALTO ADIGE',
     sideLabel: 'LATO A',
-    ringArcTop: 'RÍO ABIERTO · KATRIN UNTERHOFER · MERANO · ALTO ADIGE',
+    ringArcTop: 'RÍO ABIERTO · KATRIN UNTERHOFER · BOLZANO · ALTO ADIGE',
     ringArcBottom: 'MOVIMENTO · MUSICA · RESPIRO · PRESENZA · VITALITÀ',
     playLabel: 'Avvia',
     pauseLabel: 'Pausa',
@@ -150,13 +169,24 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     languagesSpoken: 'DE · IT · EN',
     channelPrefix: 'CH',
     hintKeys: 'Scratcha il disco · Tasti 1–5 · Spazio',
+    arrivalQuestion: 'Cosa porti con te oggi?',
+    arrivalWords: ['stanchezza', 'agitazione', 'curiosità', 'gioia', 'calma'],
+    arrivalReplies: [
+      'Allora piano piano.',
+      'Allora lasciala uscire.',
+      'Allora vediamo cosa arriva.',
+      'Allora falla ballare.',
+      'Allora restiamo in ascolto.',
+    ],
+    circleClosed: 'Ogni voce ha il suo posto.',
+    stillness: 'Silenzio · tre respiri',
   },
   en: {
     htmlTitle: 'Katrin Unterhofer — Certified Rio Abierto Trainer',
     regionLabel: 'SOUTH TYROL',
     mixerBrandSub: 'RÍO ABIERTO · SOUTH TYROL',
     sideLabel: 'SIDE A',
-    ringArcTop: 'RÍO ABIERTO · KATRIN UNTERHOFER · MERANO · SOUTH TYROL',
+    ringArcTop: 'RÍO ABIERTO · KATRIN UNTERHOFER · BOLZANO · SOUTH TYROL',
     ringArcBottom: 'MOVEMENT · MUSIC · BREATH · PRESENCE · VITALITY',
     playLabel: 'Spin',
     pauseLabel: 'Pause',
@@ -169,6 +199,17 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     languagesSpoken: 'DE · IT · EN',
     channelPrefix: 'CH',
     hintKeys: 'Scratch the record · Keys 1–5 · Space',
+    arrivalQuestion: 'How do you arrive today?',
+    arrivalWords: ['tired', 'restless', 'curious', 'happy', 'calm'],
+    arrivalReplies: [
+      'Then we go gently.',
+      'Then let it run wild.',
+      'Then see what comes.',
+      'Then let it dance.',
+      'Then we listen.',
+    ],
+    circleClosed: 'Every voice has its place.',
+    stillness: 'Stillness · three breaths',
   },
 };
 
@@ -199,30 +240,29 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
       eyebrow: 'Begleitung & Haltung',
       heading: 'Über mich',
       body: 'Als zertifizierte Rio-Abierto-Trainerin begleite ich Gruppen in Südtirol dabei, Verspannungen abzulegen, den eigenen Rhythmus neu zu entdecken und im Körper anzukommen.',
-      quote: '„Keine Schritte auswendig lernen — sondern dem eigenen Fluss vertrauen.“',
       locationLine: CONTACT_INFO.regionDe,
     },
     sessions: {
       navLabel: 'Kurse',
       choreographyName: 'Rhythmus',
-      eyebrow: 'Gruppen & Workshops',
+      eyebrow: 'Gruppe & Workshops',
       heading: 'Bewegung im Kreis',
       body: '',
       items: [
         {
-          title: 'Wöchentliche Gruppen',
-          detail: 'Fortlaufende Bewegungsabende in Meran & Umgebung',
+          title: 'Wöchentliche Gruppe',
+          detail: 'Wir treffen uns jede Woche in Bozen',
         },
         {
-          title: 'Themen-Workshops',
-          detail: 'Intensiv-Einheiten zu Musik, Atem & freiem Ausdruck',
+          title: 'Schnupperstunde',
+          detail: 'Neue Gesichter sind herzlich willkommen',
         },
         {
-          title: 'Offen für alle',
-          detail: 'Keine Vorkenntnisse nötig — jedes Alter willkommen',
+          title: 'Auf Anfrage',
+          detail: 'Retreats, Workshops und Stunden',
         },
       ],
-      ctaLabel: 'Termine anfragen',
+      ctaLabel: 'Schnuppern kommen',
       ctaTarget: 'contact',
     },
     contact: {
@@ -230,7 +270,7 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
       choreographyName: 'Begegnung',
       eyebrow: 'Anmeldung & Fragen',
       heading: 'In Kontakt kommen',
-      body: 'Für aktuelle Kurstermine, eine Schnupperstunde oder Workshop-Anfragen freue ich mich über deine Nachricht.',
+      body: 'Ob Schnupperstunde in Bozen, Retreat, Workshop oder Stunde: Ich freue mich über deine Nachricht.',
       locationLine: CONTACT_INFO.regionDe,
     },
   },
@@ -260,38 +300,37 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
       eyebrow: 'Guida & Presenza',
       heading: 'Chi sono',
       body: 'Come istruttrice certificata Rio Abierto, accompagno gruppi in Alto Adige a lasciare andare le tensioni, riscoprire il proprio ritmo e abitare il corpo con gioia.',
-      quote: '«Nessun passo da memorizzare — ma fiducia nel proprio flusso.»',
       locationLine: CONTACT_INFO.regionIt,
     },
     sessions: {
       navLabel: 'Incontri',
       choreographyName: 'Pulsazione',
-      eyebrow: 'Gruppi & Laboratori',
+      eyebrow: 'Gruppo & Laboratori',
       heading: 'Movimento in cerchio',
       body: '',
       items: [
         {
-          title: 'Gruppi settimanali',
-          detail: 'Incontri regolari di movimento a Merano e dintorni',
+          title: 'Gruppo settimanale',
+          detail: 'Ci incontriamo ogni settimana a Bolzano',
         },
         {
-          title: 'Laboratori tematici',
-          detail: 'Sessioni intensive tra musica, respiro ed espressione',
+          title: 'Lezione di prova',
+          detail: 'Volti nuovi sono sempre benvenuti',
         },
         {
-          title: 'Aperto a tutti',
-          detail: 'Nessuna esperienza richiesta — benvenuta ogni età',
+          title: 'Su richiesta',
+          detail: 'Ritiri, laboratori e lezioni',
         },
       ],
-      ctaLabel: 'Richiedi date',
+      ctaLabel: 'Vieni a provare',
       ctaTarget: 'contact',
     },
     contact: {
       navLabel: 'Contatti',
       choreographyName: 'Incontro',
       eyebrow: 'Iscrizioni & Info',
-      heading: 'Mettiamoci in contatto',
-      body: 'Per le prossime date dei corsi, una lezione di prova o richieste di laboratori, scrivimi liberamente.',
+      heading: 'Contattami',
+      body: 'Per una prova a Bolzano, un ritiro, un laboratorio o una lezione: scrivimi quando vuoi.',
       locationLine: CONTACT_INFO.regionIt,
     },
   },
@@ -321,30 +360,29 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
       eyebrow: 'Practice & Approach',
       heading: 'About Me',
       body: 'As a certified Rio Abierto trainer in South Tyrol, I guide groups to let go of muscular tension, rediscover their natural rhythm, and feel at home in their body.',
-      quote: '“No steps to memorize — simply trust your own flow.”',
       locationLine: CONTACT_INFO.regionEn,
     },
     sessions: {
       navLabel: 'Sessions',
       choreographyName: 'Pulse',
-      eyebrow: 'Groups & Workshops',
+      eyebrow: 'Group & Workshops',
       heading: 'Moving in Circle',
       body: '',
       items: [
         {
-          title: 'Weekly Groups',
-          detail: 'Ongoing weekly movement sessions in Merano & area',
+          title: 'Weekly Group',
+          detail: 'We meet every week in Bolzano',
         },
         {
-          title: 'Themed Workshops',
-          detail: 'Deep-dive sessions exploring music, breath & voice',
+          title: 'Trial Session',
+          detail: 'New faces are always welcome',
         },
         {
-          title: 'Open to Everyone',
-          detail: 'No dance experience needed — all ages welcome',
+          title: 'On Request',
+          detail: 'Retreats, workshops and sessions',
         },
       ],
-      ctaLabel: 'Inquire for dates',
+      ctaLabel: 'Come and try',
       ctaTarget: 'contact',
     },
     contact: {
@@ -352,7 +390,7 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
       choreographyName: 'Invitation',
       eyebrow: 'Booking & Inquiries',
       heading: 'Get in Touch',
-      body: 'For upcoming session dates, a trial evening, or workshop inquiries, I would love to hear from you.',
+      body: 'For a trial in Bolzano, a retreat, a workshop or a session: I would love to hear from you.',
       locationLine: CONTACT_INFO.regionEn,
     },
   },

@@ -15,6 +15,7 @@ export class Ensemble {
   private ctx: BaseAudioContext;
   private room: ConvolverNode;
   private live: GainNode;
+  private tint: BiquadFilterNode;
   private mix: DynamicsCompressorNode;
   private output: GainNode;
   private dry: GainNode;
@@ -53,7 +54,11 @@ export class Ensemble {
     this.output = ctx.createGain();
     this.output.gain.value = 0;
     this.live = ctx.createGain();
-    this.live.connect(this.mix);
+    this.tint = ctx.createBiquadFilter();
+    this.tint.type = 'lowpass';
+    this.tint.frequency.value = 20000;
+    this.tint.Q.value = -3;
+    this.live.connect(this.tint).connect(this.mix);
     this.room.connect(this.live);
     this.mix.connect(this.output).connect(ctx.destination);
     this.dry = ctx.createGain();
@@ -64,7 +69,24 @@ export class Ensemble {
 
   setAudible(enabled: boolean) {
     // Mute the complete mix, including the room tail and control sounds.
+    this.output.gain.cancelScheduledValues(this.ctx.currentTime);
     this.output.gain.setTargetAtTime(enabled ? .76 : 0, this.ctx.currentTime, .012);
+  }
+
+  /** Let everything ring out into one long low tone, and only then close the output. */
+  rest(pitch: number) {
+    const now = this.ctx.currentTime;
+    const out = this.channel(0, 1, .5);
+    for (const [part, volume] of [[1, .1], [1.003, .022], [2, .03]]) {
+      this.tone(out, now, 440 * 2 ** ((pitch - 69) / 12) * part, volume, 1.4, 5.4, 5, 3);
+    }
+    this.output.gain.cancelScheduledValues(now);
+    this.output.gain.setTargetAtTime(0, now + 7.2, .3);
+  }
+
+  /** Darken the music for a heavy mood. 20 kHz leaves it untouched. */
+  setBrightness(hz: number) {
+    this.tint.frequency.setTargetAtTime(hz, this.ctx.currentTime, .25);
   }
 
   get scratchInput(): AudioNode {
@@ -77,10 +99,10 @@ export class Ensemble {
   }
 
   /** Fade out both playing and pre-scheduled voices on transport changes. */
-  fadeVoices() {
+  fadeVoices(seconds = .033) {
     for (const bus of [this.dry, this.send]) {
       bus.gain.setValueAtTime(1, this.ctx.currentTime);
-      bus.gain.linearRampToValueAtTime(0, this.ctx.currentTime + .033);
+      bus.gain.linearRampToValueAtTime(0, this.ctx.currentTime + seconds);
     }
     this.dry = this.ctx.createGain();
     this.dry.connect(this.live);

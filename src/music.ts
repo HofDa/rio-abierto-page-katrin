@@ -11,7 +11,7 @@ export interface Note {
   volume: number;
   pan: number;
   pulse?: 'kick' | 'accent' | 'melody';
-  pair?: number;
+  place?: number;
 }
 
 // One bass note and a four-part voicing. Melodies use the local subdivision
@@ -203,7 +203,7 @@ export function chordAt(track: TrackId, bar: number): Chord {
 }
 
 // Four 4-bar phrases: theme, reply, a sparse interlude, then a fuller return.
-// Write in beats so speed changes and the dancers share the same performance.
+// Write in beats so speed changes and the river share the same performance.
 export function arrangeBar(track: TrackId, bar: number): Note[] {
   const song = SONGS[track];
   const { division, beats } = song;
@@ -224,10 +224,10 @@ export function arrangeBar(track: TrackId, bar: number): Note[] {
     // Small repeatable variations in touch. Leave the downbeat and bass drum locked.
     const touch = Math.sin(bar * 12.3 + step * 7.7 + pitch + pan * 5);
     const lag = step === 0 || voice === 'kick' || roll > 0 ? 0 : .016 * touch;
-    const pair = pulse === 'melody' ? (bar * 3 + Math.round(step / 2)) % 8 : undefined;
+    const place = pulse === 'melody' ? (bar * 3 + Math.round(step / 2)) % 8 : undefined;
     notes.push({
       beat: (step + swing + roll) / division + lag, voice, pitch, length: length / division,
-      volume: volume * (.96 + .055 * touch), pan, pulse, pair,
+      volume: volume * (.96 + .055 * touch), pan, pulse, place,
     });
   }
 
