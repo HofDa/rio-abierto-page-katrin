@@ -31,6 +31,7 @@ export interface TrackContent {
 
 export interface UiStrings {
   htmlTitle: string;
+  metaDescription: string;
   mixerBrandSub: string;
   playLabel: string;
   pauseLabel: string;
@@ -149,6 +150,7 @@ export const TRACKS: TrackMeta[] = [
 export const UI_STRINGS: Record<Lang, UiStrings> = {
   de: {
     htmlTitle: 'Katrin Unterhofer — Zertifizierte Rio Abierto Trainerin',
+    metaDescription: 'Katrin Unterhofer — Zertifizierte Río Abierto Trainerin in Bozen, Südtirol. Wöchentliche Gruppen, Workshops & Retreats mit Bewegung, Musik, Atem und Präsenz (DE · IT · EN).',
     mixerBrandSub: 'RÍO ABIERTO · SÜDTIROL',
     playLabel: 'Drehen',
     pauseLabel: 'Pause',
@@ -198,6 +200,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
   },
   it: {
     htmlTitle: 'Katrin Unterhofer — Istruttrice Certificata Rio Abierto',
+    metaDescription: 'Katrin Unterhofer — Istruttrice certificata Río Abierto a Bolzano, Alto Adige. Incontri settimanali, laboratori e ritiri con movimento, musica, respiro e presenza (DE · IT · EN).',
     mixerBrandSub: 'RÍO ABIERTO · ALTO ADIGE',
     playLabel: 'Avvia',
     pauseLabel: 'Pausa',
@@ -247,6 +250,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
   },
   en: {
     htmlTitle: 'Katrin Unterhofer — Certified Rio Abierto Trainer',
+    metaDescription: 'Katrin Unterhofer — Certified Río Abierto trainer in Bolzano, South Tyrol. Weekly group sessions, workshops, and retreats with movement, music, breath, and presence (DE · IT · EN).',
     mixerBrandSub: 'RÍO ABIERTO · SOUTH TYROL',
     playLabel: 'Spin',
     pauseLabel: 'Pause',

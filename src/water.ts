@@ -1,5 +1,5 @@
-import { createPainter, type Painter } from './painter';
-import { River, type WaterFrame } from './river';
+import type { Painter } from './painter';
+import type { River, WaterFrame } from './river';
 
 export type WaterEvent =
   | [kind: 'drop', turn: number, across: number, strength: number]
@@ -19,6 +19,7 @@ export class Water {
   private worker?: Worker;
   private river?: River;
   private paint?: Painter;
+  private queued: WaterEvent[] = [];
   private latest?: WaterFrame;
   private inFlight?: WaterFrame;
 
@@ -53,9 +54,19 @@ export class Water {
       this.canvas.replaceWith(replacement);
       this.canvas = replacement;
     }
-    this.river = new River();
-    this.paint = createPainter(this.canvas, this.river);
-    if (this.latest) this.draw(this.latest);
+    // Load the main-thread renderer only when OffscreenCanvas/Worker is unavailable.
+    void Promise.all([import('./river'), import('./painter')]).then(([{ River }, { createPainter }]) => {
+      if (this.river) return;
+      this.river = new River();
+      this.paint = createPainter(this.canvas, this.river);
+      for (const event of this.queued) this.apply(event);
+      this.queued = [];
+      if (this.latest) this.draw(this.latest);
+    });
+  }
+
+  private apply([kind, ...values]: WaterEvent): void {
+    if (this.river) (this.river[kind] as (...args: number[]) => void)(...values);
   }
 
   draw(frame: WaterFrame): void {
@@ -74,9 +85,7 @@ export class Water {
 
   send(event: WaterEvent): void {
     if (this.worker) this.worker.postMessage({ event });
-    else if (this.river) {
-      const [kind, ...values] = event;
-      (this.river[kind] as (...args: number[]) => void)(...values);
-    }
+    else if (this.river) this.apply(event);
+    else this.queued.push(event);
   }
 }

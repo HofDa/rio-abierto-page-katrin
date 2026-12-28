@@ -5,7 +5,7 @@ import { FEELINGS, feltAfter } from './feelings.ts';
 import { Ensemble, type Voice } from './instruments.ts';
 import type { Mixer } from './mixer.ts';
 import type { Cut, Hit } from './record.ts';
-import { RECORDS } from './records.ts';
+import { ensureRecord, getRecord, hasRecord } from './records.ts';
 
 export interface MusicSyncState {
   /** Continuous across song changes, so waves already in motion fade naturally. */
@@ -107,7 +107,7 @@ export class SynchronizedGrooveEngine {
   }
 
   private get cut(): Cut {
-    return this.caught ?? RECORDS[this.track];
+    return this.caught ?? getRecord(this.track);
   }
 
   /** Seconds on the record. Below zero the first sound is still to come. */
@@ -195,6 +195,7 @@ export class SynchronizedGrooveEngine {
       }
       if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => this.updateClock());
       if (this.audioClock) this.cueFrom(this.position());
+      void this.preload(true);
     } else {
       this.deck.stop(.012);
       this.hush();
@@ -210,10 +211,13 @@ export class SynchronizedGrooveEngine {
     if (this.soundOn && this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => undefined);
   }
 
-  /** Fetch the current record ahead of the first gesture, and the others behind it. */
-  async preload() {
-    if (await this.deck.load(this.track, () => this.arrive())) {
-      void this.deck.fetchAll(Object.keys(RECORDS) as TrackId[]);
+  /** Fetch the current record ahead of the first gesture; other page records wait until sound is active. */
+  async preload(fetchOthers = false) {
+    const target = this.track;
+    await ensureRecord(target);
+    if (await this.deck.load(target, () => this.arrive()) && (fetchOthers || this.soundOn)) {
+      const others = (['home', 'method', 'about', 'sessions', 'contact'] as TrackId[]).filter((id) => id !== target);
+      void this.deck.fetchAll(others);
     }
   }
 
@@ -259,9 +263,17 @@ export class SynchronizedGrooveEngine {
     this.deck.stop(.07);
     this.ensemble?.fadeVoices(.3);
     this.waiting = true;
-    void this.preload();
-    this.cueFrom(0);
-    this.previousBeats -= this.cut.beatAt(0);
+    if (hasRecord(next)) {
+      this.cueFrom(0);
+      this.previousBeats -= this.cut.beatAt(0);
+    } else {
+      void ensureRecord(next).then(() => {
+        if (this.track !== next) return;
+        this.cueFrom(0);
+        this.previousBeats -= this.cut.beatAt(0);
+      });
+    }
+    if (this.soundOn || this.soundArmed) void this.preload(this.soundOn);
     this.playDetentClick(.95);
   }
 

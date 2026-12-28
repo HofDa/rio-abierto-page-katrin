@@ -67,7 +67,7 @@ a:focus-visible {
    with the pages on the left. On upright screens the pages are below it.
    ========================================================= */
 .deck-shell {
-  --wood: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .17' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .06 0 0 0 0 .02 2.4 0 0 0 -.95'/%3E%3C/filter%3E%3Crect width='900' height='900' filter='url(%23g)'/%3E%3C/svg%3E");
+  --wood: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.005 .19' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .06 0 0 0 0 .02 2.4 0 0 0 -.95'/%3E%3C/filter%3E%3Crect width='420' height='420' filter='url(%23g)'/%3E%3C/svg%3E");
   /* The width of the 1200-unit drawing. The ring takes up 98 % of it. */
   --size: min(101dvh - 14px, 100vw - 264px);
   --middle: 50dvh;
@@ -81,7 +81,7 @@ a:focus-visible {
     radial-gradient(circle at 50% var(--middle), color-mix(in srgb, var(--track-glow) 38%, transparent), transparent 64%),
     radial-gradient(ellipse at 50% var(--middle), transparent 56%, rgb(34 9 7 / 38%) 100%),
     linear-gradient(155deg, rgb(255 214 150 / 18%), transparent 34%, rgb(45 10 8 / 44%)),
-    var(--wood) center / 900px,
+    var(--wood) center / 420px,
     linear-gradient(100deg, #9d512c, #863f24 45%, #964b2a);
   color: var(--cream);
 }

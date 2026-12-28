@@ -4,8 +4,8 @@ import type { Cut } from './record.ts';
 // The record is cut at 33⅓ RPM. A given arc covers the same music at either speed.
 export const SECONDS_PER_TURN = 1.8;
 const REVERSE_RATE = 24000;
-/** So many bytes of a file hold its first eight seconds, enough to begin while the rest is on its way. */
-const OPENING = 200_000;
+/** So many bytes of a file hold its first six seconds, enough to begin while the rest is on its way. */
+const OPENING = 140_000;
 
 // How quickly the playback rate follows the hand, and how softly it comes to rest.
 const FOLLOW = .009;
@@ -16,7 +16,7 @@ const SEAM = .012;
 
 interface Sides {
   forward: AudioBuffer;
-  reverse: AudioBuffer;
+  reverse?: AudioBuffer;
 }
 
 interface Download {
@@ -117,19 +117,28 @@ export class Deck {
   private async decode(data: ArrayBuffer): Promise<Sides> {
     const decoder = new OfflineAudioContext(2, 1, this.ctx?.sampleRate ?? 48000);
     const forward = await decoder.decodeAudioData(data);
-    // Negative playbackRate is not portable across audio implementations.
+    return { forward };
+  }
+
+  /** Build the reversed scratch buffer only if somebody actually pulls the record backwards. */
+  private reverseOf(sides: Sides): AudioBuffer {
+    if (sides.reverse) return sides.reverse;
+    const { forward } = sides;
     const step = Math.max(1, Math.floor(forward.sampleRate / REVERSE_RATE));
-    const reverse = decoder.createBuffer(1, Math.floor(forward.length / step), forward.sampleRate / step);
+    const length = Math.floor(forward.length / step);
+    const rate = forward.sampleRate / step;
+    const reverse = this.ctx
+      ? this.ctx.createBuffer(1, length, rate)
+      : new OfflineAudioContext(1, 1, rate).createBuffer(1, length, rate);
     const back = reverse.getChannelData(0);
-    const sides = Array.from({ length: forward.numberOfChannels }, (_, i) => forward.getChannelData(i));
+    const channels = Array.from({ length: forward.numberOfChannels }, (_, i) => forward.getChannelData(i));
     for (let i = 0; i < back.length; i++) {
-      // Turn it round a few seconds at a time, so that the river never stops.
-      if (i % 200_000 === 199_999) await new Promise(resolve => setTimeout(resolve));
       let sum = 0;
-      for (const side of sides) for (let j = 0; j < step; j++) sum += side[i * step + j];
-      back[back.length - 1 - i] = sum / step / sides.length;
+      for (const ch of channels) for (let j = 0; j < step; j++) sum += ch[i * step + j];
+      back[back.length - 1 - i] = sum / step / channels.length;
     }
-    return { forward, reverse };
+    sides.reverse = reverse;
+    return reverse;
   }
 
   /** Change the record. Tells when its opening can be heard, and again when all of it is there. */
@@ -230,7 +239,7 @@ export class Deck {
     const hold = Math.max(.034, Math.min(.16, this.interval * 1.8));
     const direction = Math.sign(travel);
     let speed = Math.min(5, Math.abs(travel) / seconds);
-    const buffer = direction > 0 ? this.record.forward : this.record.reverse;
+    const buffer = direction > 0 ? this.record.forward : this.reverseOf(this.record);
     // Play the arc that the hand has just covered while it covers the next one.
     const offset = direction * (position - travel);
     let stroke = this.stroke;

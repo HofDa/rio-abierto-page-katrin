@@ -14,9 +14,9 @@ import {
 } from './data/content';
 import { FEELINGS } from './feelings';
 import { detectInitialLang } from './lang';
-import { RECORDS } from './records.ts';
+import { CREDITS } from './records.ts';
 import { RingText } from './ring-text';
-import { SideB } from './side-b';
+import type { SideB } from './side-b';
 import { Turntable } from './turntable';
 
 /** Katrin's photo shows up as soon as there is a picture with this name. */
@@ -96,7 +96,9 @@ class RioAbiertoTurntableApp {
 
   private channelButtons = new Map<TrackId, HTMLButtonElement>();
   private cards: Cards;
-  private sideB: SideB;
+  private sideB?: SideB;
+  private sideBLoading?: Promise<SideB>;
+  private warmed = false;
   private chapterEl = el('p', 'disc-chapter');
   private dotsEl = el('span', 'card-dots');
   private backBtn = el('button', 'card-arrow', '‹');
@@ -154,19 +156,6 @@ class RioAbiertoTurntableApp {
     this.cards = new Cards(this.discContentEl, (direction) =>
       this.asking ? undefined : this.stepTo(this.neighbour(direction), direction));
 
-    this.sideB = new SideB(this.sideBEl, {
-      onTool: (tool, on) => this.useTool(tool, on),
-      onFilter: (turn) => {
-        if (!turn) this.groove.playDetentClick(1.3);
-        this.groove.setFilter(turn);
-      },
-      onReset: () => {
-        this.groove.resetMix();
-        this.groove.playDetentClick(.88);
-      },
-      onBack: () => this.flip(false),
-    });
-
     this.buildMixerChannels();
     this.buildSteps();
     this.bindControls();
@@ -190,13 +179,50 @@ class RioAbiertoTurntableApp {
 
     this.engine.start();
 
-    // The page itself comes first. The record is then ready before anyone grabs it.
-    const preload = () => {
-      this.groove.preload();
-      if (PHOTO) new Image().src = PHOTO;
-    };
-    if (document.readyState === 'complete') preload();
-    else window.addEventListener('load', preload, { once: true });
+    // Wait for real user intent before fetching MP3 audio so initial page load stays tiny and instant.
+    const warm = () => this.warmMedia();
+    for (const type of ['pointerdown', 'keydown'] as const) {
+      window.addEventListener(type, warm, { once: true, capture: true, passive: true });
+    }
+    this.channelsEl.addEventListener('pointerenter', warm, { once: true });
+    this.playBtn.addEventListener('pointerenter', warm, { once: true });
+    if (PHOTO) {
+      const loadPhoto = () => { new Image().src = PHOTO; };
+      if (document.readyState === 'complete') loadPhoto();
+      else window.addEventListener('load', loadPhoto, { once: true });
+    }
+  }
+
+  private warmMedia(): void {
+    if (this.warmed) return;
+    this.warmed = true;
+    void this.groove.preload();
+  }
+
+  /** Load the hidden Side B mixer UI on demand so it costs nothing on initial page load. */
+  private ensureSideB(): Promise<SideB> {
+    if (this.sideB) return Promise.resolve(this.sideB);
+    if (this.sideBLoading) return this.sideBLoading;
+    this.sideBLoading = import('./side-b').then(({ SideB }) => {
+      const ui = UI_STRINGS[this.lang];
+      const panel = new SideB(this.sideBEl, {
+        onTool: (tool, on) => this.useTool(tool, on),
+        onFilter: (turn) => {
+          if (!turn) this.groove.playDetentClick(1.3);
+          this.groove.setFilter(turn);
+        },
+        onReset: () => {
+          this.groove.resetMix();
+          this.groove.playDetentClick(.88);
+        },
+        onBack: () => this.flip(false),
+      });
+      panel.translate(ui.sideA, ui.filterLow, ui.filterHigh, ui.filterOpen, ui.resetMix);
+      this.sideB = panel;
+      this.syncMix();
+      return panel;
+    });
+    return this.sideBLoading;
   }
 
   private getTrackMeta(id: TrackId): TrackMeta {
@@ -284,6 +310,8 @@ class RioAbiertoTurntableApp {
       this.updateCredit();
     });
 
+    this.sideBtn.addEventListener('pointerenter', () => void this.ensureSideB(), { once: true });
+    this.sideBtn.addEventListener('focus', () => void this.ensureSideB(), { once: true });
     this.sideBtn.addEventListener('click', () => this.flip(!this.flipped));
     this.sideBtn.addEventListener('keydown', (ev) => {
       if (ev.key !== 'Enter' && ev.key !== ' ') return;
@@ -438,6 +466,7 @@ class RioAbiertoTurntableApp {
   /** Turn the record over. What is switched on there keeps playing on this side too. */
   private flip(flipped: boolean): void {
     if (this.flipped === flipped) return;
+    if (flipped) void this.ensureSideB();
     if (this.asking) this.selectTrack('home');
     this.groove.unlockIfArmed();
     this.flipped = flipped;
@@ -503,7 +532,7 @@ class RioAbiertoTurntableApp {
   /** On the hidden side the light follows the drums. */
   private lightClub(sync: MusicSyncState): void {
     if (!this.flipped) return;
-    this.sideB.count(sync, RECORDS[this.at.track].score.meter);
+    this.sideB?.count(sync, CREDITS[this.at.track].meter);
     const beat = this.groove.uses('beat') || this.groove.uses('drop');
     const strength = sync.landed ? 1.6 : beat ? Math.max(0, ...sync.hits.map((h) => (h.pulse === 'kick' ? h.strength : 0))) : 0;
     if (strength < .3 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -517,6 +546,7 @@ class RioAbiertoTurntableApp {
     const { arrivalQuestion, arrivalWords, arrivalReplies, arrivalHint } = UI_STRINGS[this.lang];
     const words = FEELINGS.map(({ turn, ink }, i) => ({ text: arrivalWords[i], turn, ink }));
     this.ringText.ask(arrivalQuestion, words, (index) => {
+      if (index >= 0) this.warmMedia();
       this.engine.lean(index);
       // The picture under the hand already tells what will follow.
       const hint = this.discContentEl.querySelector('.ask-hint');
@@ -550,6 +580,7 @@ class RioAbiertoTurntableApp {
     this.placeArm();
     this.ask();
     this.showCard();
+    this.syncDocumentMeta();
     this.syncUrl(pushUrl);
   }
 
@@ -561,6 +592,7 @@ class RioAbiertoTurntableApp {
     this.engine.open();
     this.syncChannelSelection();
     this.syncPlayUI();
+    this.syncDocumentMeta();
     this.placeArm();
   }
 
@@ -600,10 +632,18 @@ class RioAbiertoTurntableApp {
     if (focusInTabs && !this.asking) current.focus({ preventScroll: true });
   }
 
-  private syncLanguageUI(): void {
+  private syncDocumentMeta(): void {
     const ui = UI_STRINGS[this.lang];
     document.documentElement.lang = this.lang;
-    document.title = ui.htmlTitle;
+    const section = !this.asking && this.at.track !== 'home' ? `${CONTENT[this.lang][this.at.track].navLabel} · ` : '';
+    document.title = section + ui.htmlTitle;
+    const desc = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (desc) desc.content = ui.metaDescription;
+  }
+
+  private syncLanguageUI(): void {
+    const ui = UI_STRINGS[this.lang];
+    this.syncDocumentMeta();
 
     this.brandSubEl.textContent = ui.mixerBrandSub;
     this.brandBtn.setAttribute('aria-label', `${CONTACT_INFO.name} — ${CONTENT[this.lang].home.navLabel}`);
@@ -619,7 +659,7 @@ class RioAbiertoTurntableApp {
     this.backBtn.setAttribute('aria-label', ui.previous);
     this.onBtn.setAttribute('aria-label', ui.next);
     this.sideBtn.setAttribute('aria-label', ui.sideB);
-    this.sideB.translate(ui.sideA, ui.filterLow, ui.filterHigh, ui.filterOpen, ui.resetMix);
+    this.sideB?.translate(ui.sideA, ui.filterLow, ui.filterHigh, ui.filterOpen, ui.resetMix);
 
     this.langButtons.forEach((btn) => {
       const isActive = btn.dataset.lang === this.lang;
@@ -661,6 +701,7 @@ class RioAbiertoTurntableApp {
     document.documentElement.style.setProperty('--track-glow', meta.glowHex);
 
     this.syncChannelSelection();
+    this.syncDocumentMeta();
 
     // Glide SVG brass tonearm smoothly across the turntable vinyl grooves
     this.placeArm();
@@ -781,7 +822,7 @@ class RioAbiertoTurntableApp {
   }
 
   private updateCredit(): void {
-    const { title, artist, source, licence, licenceUrl } = RECORDS[this.at.track].score;
+    const { title, artist, source, licence, licenceUrl } = CREDITS[this.at.track];
     const link = (text: string, href: string, hint: string) => {
       const a = el('a', undefined, text);
       a.href = href;
