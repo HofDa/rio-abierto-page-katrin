@@ -1,4 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#db2777"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">RA</text>
+  <defs>
+    <clipPath id="rim"><circle cx="32" cy="32" r="29"/></clipPath>
+  </defs>
+  <circle cx="32" cy="32" r="31" fill="#ffedc8" stroke="#481b20" stroke-width="1.5"/>
+  <g clip-path="url(#rim)">
+    <circle cx="32" cy="29" r="18" fill="#f35d37"/>
+    <path d="M0 19Q11 19 25 31T64 28V64H0Z" fill="#d58a32"/>
+    <path d="M0 36C24 39 40 14 64 19V64H0Z" fill="#24716e"/>
+    <path d="M0 30C22 23 43 47 64 27V64H0Z" fill="#103941"/>
+    <path d="M-1 35C15 26 30 39 43 37S59 32 65 29M0 42C16 31 30 45 45 42S58 37 66 35M2 49C18 38 32 51 46 48T65 41" fill="none" stroke="#54968b" stroke-width="1.2"/>
+    <path d="M27 29C66 31 12 41 35 46Q58 51 53 60L30 65C61 49 -6 47 30 37Q48 32 27 29Z" fill="#ffedc8"/>
+  </g>
 </svg>

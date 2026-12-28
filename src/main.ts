@@ -61,11 +61,9 @@ class RioAbiertoTurntableApp {
   private plinthRegionEl = document.getElementById('plinth-region') as HTMLElement;
 
   private playBtn = document.getElementById('play-toggle-btn') as HTMLButtonElement;
-  private playIconEl = document.getElementById('play-icon') as HTMLElement;
   private rpmBtn = document.getElementById('rpm-toggle-btn') as HTMLButtonElement;
   private rpmLabelEl = document.getElementById('rpm-label') as HTMLElement;
   private soundBtn = document.getElementById('sound-toggle-btn') as HTMLButtonElement;
-  private soundLabelEl = document.getElementById('sound-label') as HTMLElement | null;
   private brandBtn = document.getElementById('brand-home-btn') as HTMLButtonElement;
 
   private langButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.lang-btn'));
@@ -133,23 +131,18 @@ class RioAbiertoTurntableApp {
   }
 
   private buildMixerChannels(): void {
-    this.channelsEl.innerHTML = '';
     TRACKS.forEach((track) => {
       const btn = el('button', 'mixer-btn');
       btn.type = 'button';
       btn.role = 'tab';
+      btn.id = `track-${track.id}`;
+      btn.setAttribute('aria-controls', this.discContentEl.id);
+      btn.setAttribute('aria-keyshortcuts', String(Number(track.number)));
       btn.dataset.track = track.id;
-      btn.style.setProperty('--btn-led', track.accentHex);
-
-      const led = el('span', 'btn-led-bar');
-      led.setAttribute('aria-hidden', 'true');
-
-      const row = el('span', 'btn-row');
       const ch = el('span', 'btn-ch', track.number);
+      ch.setAttribute('aria-hidden', 'true');
       const label = el('span', 'btn-label', CONTENT[this.lang][track.id].navLabel);
-
-      row.append(ch, label);
-      btn.append(led, row);
+      btn.append(ch, label);
 
       btn.addEventListener('click', () => {
         this.groove.unlockIfArmed();
@@ -225,7 +218,6 @@ class RioAbiertoTurntableApp {
       this.groove.unlockIfArmed();
       this.groove.playDetentClick(nextRpm === 45 ? 1.25 : 0.9);
       this.rpmLabelEl.textContent = String(nextRpm);
-      this.rpmBtn.classList.toggle('is-fast', nextRpm === 45);
       this.updateReadouts();
     });
 
@@ -238,7 +230,13 @@ class RioAbiertoTurntableApp {
   private bindKeyboard(): void {
     window.addEventListener('keydown', (ev) => {
       const target = ev.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (ev.altKey || ev.metaKey || ev.ctrlKey || target?.matches('input, textarea, [contenteditable]')) return;
+
+      if (this.channelsEl.contains(target) && (ev.key === 'Home' || ev.key === 'End')) {
+        ev.preventDefault();
+        this.selectTrack(TRACKS[ev.key === 'Home' ? 0 : TRACKS.length - 1].id);
+        return;
+      }
 
       if (ev.key >= '1' && ev.key <= '5') {
         const idx = Number(ev.key) - 1;
@@ -318,10 +316,9 @@ class RioAbiertoTurntableApp {
     const ui = UI_STRINGS[this.lang];
     this.shell.dataset.playing = String(playing);
     if (!playing) this.vuBars.forEach(bar => { bar.style.height = '3px'; });
-    this.playBtn.classList.toggle('is-active', playing);
-    this.playBtn.setAttribute('aria-pressed', String(playing));
-    this.playBtn.setAttribute('aria-label', playing ? ui.pauseLabel : ui.playLabel);
-    this.playIconEl.textContent = playing ? '❚❚' : '▶';
+    const action = playing ? ui.pauseLabel : ui.playLabel;
+    this.playBtn.setAttribute('aria-label', action);
+    this.playBtn.title = action;
   }
 
   private syncSoundUI(active: boolean, armed: boolean): void {
@@ -336,14 +333,14 @@ class RioAbiertoTurntableApp {
     document.title = ui.htmlTitle;
 
     this.brandSubEl.textContent = ui.mixerBrandSub;
+    this.brandBtn.setAttribute('aria-label', `${CONTACT_INFO.name} — ${CONTENT[this.lang].home.navLabel}`);
     this.discSideEl.textContent = ui.sideLabel;
     this.arcTopEl.textContent = ui.ringArcTop;
     this.arcBottomEl.textContent = ui.ringArcBottom;
     this.choreoKickerEl.textContent = ui.choreoPrefix;
     this.hintKeysEl.textContent = ui.hintKeys;
-    if (this.soundLabelEl) {
-      this.soundLabelEl.textContent = ui.soundLabel;
-    }
+    this.soundBtn.setAttribute('aria-label', ui.soundLabel);
+    this.soundBtn.title = `${ui.soundLabel} (M)`;
     this.plinthRegionEl.textContent =
       this.lang === 'de'
         ? CONTACT_INFO.regionDe
@@ -388,16 +385,21 @@ class RioAbiertoTurntableApp {
     document.documentElement.style.setProperty('--track-accent', meta.accentHex);
     document.documentElement.style.setProperty('--track-glow', meta.glowHex);
 
-    // Update physical mixer channel push-buttons
+    // Keep a single tab stop and follow selection only while navigating the tabs.
+    const focusInTabs = this.channelsEl.contains(document.activeElement);
     this.channelButtons.forEach((btn, trackId) => {
       const active = trackId === id;
-      btn.classList.toggle('is-active', active);
+      btn.tabIndex = active ? 0 : -1;
       btn.setAttribute('aria-selected', String(active));
     });
+    const selected = this.channelButtons.get(id)!;
+    this.discContentEl.setAttribute('aria-labelledby', selected.id);
+    if (focusInTabs) selected.focus({ preventScroll: true });
 
     // Update bottom center-disc dots
     this.dotButtons.forEach((dot, trackId) => {
       dot.classList.toggle('is-active', trackId === id);
+      dot.setAttribute('aria-current', String(trackId === id));
     });
 
     // Glide SVG brass tonearm smoothly across the turntable vinyl grooves

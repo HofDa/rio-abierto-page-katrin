@@ -18,93 +18,50 @@
   </head>
   <body>
     <div id="app" class="deck-shell" data-track="home" data-playing="true">
-      <!-- Top Physical Mixer Navbar -->
-      <header class="mixer-bar" aria-label="Sound console navigation">
+      <header class="mixer-bar">
         <div class="mixer-rail">
-          <!-- Brand Nameplate -->
-          <button
-            type="button"
-            class="mixer-brand"
-            id="brand-home-btn"
-            aria-label="Katrin Unterhofer — Home"
-          >
-            <span class="power-led" aria-hidden="true"></span>
+          <button type="button" class="mixer-brand" id="brand-home-btn">
+            <img class="brand-mark" src="./assets/icon.svg" width="46" height="46" alt="" />
             <span class="brand-text">
               <span class="brand-name">Katrin Unterhofer</span>
               <span class="brand-sub" id="brand-sub">RÍO ABIERTO · SÜDTIROL</span>
             </span>
           </button>
 
-          <!-- Physical Sound Control Channel Buttons -->
-          <nav class="mixer-channels" id="mixer-channels" role="tablist" aria-label="Sections">
-            <!-- Populated dynamically from TRACKS -->
+          <nav class="mixer-channels" id="mixer-channels" role="tablist" aria-label="Río Abierto">
+            <svg class="track-river" viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0 12 C40 -10 60 34 100 12 S160 32 200 12 S260 34 300 12 S360 32 400 12" />
+              <path d="M0 12 C42 4 58 26 100 12 S158 20 200 12 S266 22 300 12 S364 26 400 12" />
+              <path d="M0 12 C40 31 66 -5 100 12 S165 -7 200 12 S260 -4 300 12 S361 -7 400 12" />
+            </svg>
           </nav>
 
-          <!-- Right Physical Utility Cluster: Language + Turntable Controls -->
           <div class="mixer-controls">
-            <div class="lang-bank" role="group" aria-label="Language">
-              <button type="button" class="lang-btn is-active" data-lang="de" aria-pressed="true">
-                <span class="mini-led" aria-hidden="true"></span>
-                <span>DE</span>
-              </button>
-              <button type="button" class="lang-btn" data-lang="it" aria-pressed="false">
-                <span class="mini-led" aria-hidden="true"></span>
-                <span>IT</span>
-              </button>
-              <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">
-                <span class="mini-led" aria-hidden="true"></span>
-                <span>EN</span>
-              </button>
+            <div class="lang-bank" role="group" aria-label="DE · IT · EN">
+              <button type="button" class="lang-btn" data-lang="de" lang="de" aria-label="Deutsch">DE</button>
+              <button type="button" class="lang-btn" data-lang="it" lang="it" aria-label="Italiano">IT</button>
+              <button type="button" class="lang-btn" data-lang="en" lang="en" aria-label="English">EN</button>
             </div>
 
-            <div class="transport-bank" role="group" aria-label="Turntable controls">
-              <button
-                type="button"
-                class="hw-micro-btn"
-                id="rpm-toggle-btn"
-                aria-label="Toggle 33 / 45 RPM"
-                title="33 / 45 RPM"
-              >
-                <span class="mini-led is-lit" aria-hidden="true"></span>
-                <span class="micro-label" id="rpm-label">33</span>
+            <div class="transport-bank">
+              <button type="button" id="rpm-toggle-btn" title="33 / 45 RPM">
+                <span id="rpm-label">33</span>
+                <span class="rpm-unit">RPM</span>
               </button>
-
-              <button
-                type="button"
-                class="hw-micro-btn is-active"
-                id="play-toggle-btn"
-                aria-pressed="true"
-                aria-label="Pause turntable"
-                title="Start / Stop"
-              >
-                <span class="mini-led" aria-hidden="true"></span>
-                <span class="micro-icon" id="play-icon" aria-hidden="true">❚❚</span>
-              </button>
-
-              <button
-                type="button"
-                class="hw-micro-btn is-armed"
-                id="sound-toggle-btn"
-                aria-pressed="false"
-                aria-label="Toggle synchronized music"
-                title="Music (M)"
-              >
-                <span class="mini-led" aria-hidden="true"></span>
-                <svg class="sound-svg" viewBox="0 0 18 18" aria-hidden="true">
-                  <path
-                    d="M3 6.8h3.1l3.6-3v10.4l-3.6-3H3z"
-                    fill="currentColor"
-                  />
-                  <path
-                    class="sound-wave"
-                    d="M12.2 6.3a3.8 3.8 0 0 1 0 5.4M14.3 4.3a6.6 6.6 0 0 1 0 9.4"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                  />
+              <button type="button" class="transport-btn" id="play-toggle-btn">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path class="pause-icon" d="M6 5h4v14H6zm8 0h4v14h-4z" />
+                  <path class="play-icon" d="M7 4 20 12 7 20z" />
                 </svg>
-                <span class="sound-text-label" id="sound-label">Klang</span>
+              </button>
+              <button type="button" class="transport-btn" id="sound-toggle-btn" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M2 9h4l6-5v16l-6-5H2z" />
+                  <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                    <path class="sound-wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9.2 9.2 0 0 1 0 13" />
+                    <path class="sound-off" d="m16 9 6 6m0-6-6 6" />
+                  </g>
+                </svg>
               </button>
             </div>
           </div>
