@@ -1,0 +1,1199 @@
+:root {
+  --plinth-sun: #fff1d4;
+  --plinth-peach: #fbd19f;
+  --plinth-coral: #ef9c6e;
+  --plinth-terracotta: #de7d5d;
+
+  --mixer-bg-top: #34191c;
+  --mixer-bg-bot: #210e12;
+  --mixer-border: #5a2c2f;
+  --mixer-well: #15080b;
+
+  --keycap-top: #482328;
+  --keycap-bot: #311519;
+  --keycap-hover: #582b30;
+  --keycap-active-top: #3b1b20;
+  --keycap-active-bot: #281014;
+
+  --ink-dark: #2c1412;
+  --ink-muted: #693b2e;
+  --ink-soft: #965d45;
+  --ink-light: #fff3e4;
+  --ink-light-muted: #d9b09a;
+
+  --track-accent: #ff5d3a;
+  --track-glow: #ff964f;
+  --led-green: #38d69a;
+  --led-amber: #ffbe3b;
+
+  --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --nav-h: clamp(64px, 8.6vh, 80px);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--plinth-peach);
+  color: var(--ink-dark);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--track-accent);
+  outline-offset: 2px;
+}
+
+/* =========================================================
+   Full-Viewport Zero-Scroll Deck Shell
+   ========================================================= */
+.deck-shell {
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: var(--nav-h) minmax(0, 1fr);
+  background:
+    radial-gradient(circle at 50% 54%, color-mix(in srgb, var(--track-glow) 46%, transparent) 0%, transparent 56%),
+    radial-gradient(circle at 18% 16%, var(--plinth-sun) 0%, var(--plinth-peach) 44%, var(--plinth-coral) 82%, var(--plinth-terracotta) 100%);
+  position: relative;
+  transition: background 0.6s ease;
+}
+
+/* Subtle warm sunset tactile grain over plinth */
+.deck-shell::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.045;
+  background-image: radial-gradient(rgba(96, 26, 18, 0.85) 0.65px, transparent 0.65px);
+  background-size: 4px 4px;
+  z-index: 0;
+}
+
+/* =========================================================
+   Top Physical Sound-Mixer Navbar
+   ========================================================= */
+.mixer-bar {
+  position: relative;
+  z-index: 20;
+  background: linear-gradient(180deg, var(--mixer-bg-top) 0%, var(--mixer-bg-bot) 100%);
+  border-bottom: 1.5px solid #120608;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 212, 152, 0.2),
+    0 8px 24px rgba(84, 22, 16, 0.34),
+    0 1.5px 0 rgba(255, 224, 178, 0.5);
+  display: flex;
+  align-items: center;
+  padding: 0 clamp(12px, 2vw, 28px);
+}
+
+.mixer-rail {
+  width: 100%;
+  max-width: 1460px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(175px, 1fr) auto minmax(175px, 1fr);
+  align-items: center;
+  gap: clamp(10px, 1.5vw, 22px);
+}
+
+/* Left Brand Plate */
+.mixer-brand {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: 0;
+  padding: 6px 8px 6px 2px;
+  text-align: left;
+  border-radius: 6px;
+  transition: opacity 0.18s ease;
+}
+
+.mixer-brand:hover {
+  opacity: 0.9;
+}
+
+.power-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--track-accent);
+  box-shadow:
+    0 0 6px var(--track-accent),
+    0 0 12px color-mix(in srgb, var(--track-accent) 60%, transparent),
+    inset 0 1px 1px rgba(255, 255, 255, 0.65);
+  flex-shrink: 0;
+  transition: background-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+  gap: 2px;
+}
+
+.brand-name {
+  font-family: var(--font-serif);
+  font-size: clamp(16px, 1.5vw, 20px);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--ink-light);
+  white-space: nowrap;
+}
+
+.brand-sub {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  color: var(--ink-light-muted);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Center Physical Channel Sound Control Buttons */
+.mixer-channels {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  background: var(--mixer-well);
+  border-radius: 10px;
+  border: 1px solid rgba(255, 245, 232, 0.06);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.78),
+    0 1px 0 rgba(255, 248, 236, 0.07);
+}
+
+.mixer-btn {
+  --btn-led: var(--track-accent);
+  position: relative;
+  min-width: clamp(82px, 7.6vw, 110px);
+  height: clamp(42px, 5.4vh, 48px);
+  padding: 5px 10px 6px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--btn-led) 28%, #592e33);
+  border-bottom-color: #16090c;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--btn-led) 12%, var(--keycap-top)) 0%,
+    var(--keycap-bot) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 226, 188, 0.2),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.45),
+    0 3px 0 #12070a,
+    0 4px 8px rgba(18, 5, 10, 0.56);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  transition:
+    transform 0.09s cubic-bezier(0.2, 0.8, 0.3, 1),
+    box-shadow 0.09s ease,
+    background 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.mixer-btn:hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--btn-led) 22%, var(--keycap-hover)) 0%,
+    #3b1a1f 100%
+  );
+  border-color: color-mix(in srgb, var(--btn-led) 55%, #6a383c);
+}
+
+.mixer-btn:active,
+.mixer-btn.is-active {
+  transform: translateY(2px);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--btn-led) 30%, var(--keycap-active-top)) 0%,
+    color-mix(in srgb, var(--btn-led) 16%, var(--keycap-active-bot)) 100%
+  );
+  border-color: color-mix(in srgb, var(--btn-led) 78%, #ffd7a8);
+  box-shadow:
+    inset 0 1px 4px rgba(0, 0, 0, 0.48),
+    inset 0 0 14px color-mix(in srgb, var(--btn-led) 34%, transparent),
+    0 0 14px color-mix(in srgb, var(--btn-led) 26%, transparent),
+    0 1px 0 #12070a;
+}
+
+/* Embedded translucent hardware LED slit on each keycap */
+.btn-led-bar {
+  width: 28px;
+  height: 4px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--btn-led) 38%, #210e12);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.72);
+  transition: background-color 0.2s ease, box-shadow 0.25s ease;
+}
+
+.mixer-btn.is-active .btn-led-bar {
+  background: color-mix(in srgb, var(--btn-led) 82%, #fff3d6);
+  box-shadow:
+    0 0 8px var(--btn-led),
+    0 0 16px color-mix(in srgb, var(--btn-led) 85%, transparent),
+    inset 0 1px 1px rgba(255, 255, 255, 0.75);
+}
+
+.btn-row {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  line-height: 1;
+}
+
+.btn-ch {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: color-mix(in srgb, var(--btn-led) 52%, #bfa296);
+}
+
+.mixer-btn.is-active .btn-ch {
+  color: color-mix(in srgb, var(--btn-led) 58%, #fff6e6);
+}
+
+.btn-label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #ebd5c5;
+  white-space: nowrap;
+}
+
+.mixer-btn.is-active .btn-label {
+  color: #fffbf2;
+}
+
+/* Right Utility Control Cluster */
+.mixer-controls {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lang-bank,
+.transport-bank {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  background: var(--mixer-well);
+  border-radius: 8px;
+  border: 1px solid rgba(255, 245, 232, 0.06);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.78),
+    0 1px 0 rgba(255, 248, 236, 0.07);
+}
+
+.lang-btn,
+.hw-micro-btn {
+  position: relative;
+  height: 32px;
+  min-width: 34px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid #592e32;
+  border-bottom-color: #16090c;
+  background: linear-gradient(180deg, #472327 0%, #301519 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 185, 0.16),
+    0 2px 0 #14070a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: #dcbda9;
+  transition: transform 0.09s ease, box-shadow 0.09s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.lang-btn:hover,
+.hw-micro-btn:hover {
+  color: #fff4e4;
+  background: linear-gradient(180deg, #582b30 0%, #3c1a1f 100%);
+}
+
+.lang-btn.is-active,
+.hw-micro-btn.is-active {
+  transform: translateY(1.5px);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.58),
+    0 0.5px 0 #14070a;
+  color: #fffaf0;
+  border-color: rgba(255, 190, 88, 0.45);
+  background: linear-gradient(180deg, #3a1a1f 0%, #271014 100%);
+}
+
+.mini-led {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #1a1714;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.9);
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lang-btn.is-active .mini-led {
+  background: var(--led-amber);
+  box-shadow: 0 0 6px var(--led-amber), 0 0 10px rgba(235, 160, 59, 0.55);
+}
+
+#play-toggle-btn.is-active .mini-led {
+  background: var(--led-green);
+  box-shadow: 0 0 6px var(--led-green), 0 0 10px rgba(88, 184, 120, 0.55);
+}
+
+#sound-toggle-btn.is-active .mini-led {
+  background: var(--led-amber);
+  box-shadow: 0 0 6px var(--led-amber), 0 0 10px rgba(235, 160, 59, 0.55);
+}
+
+#rpm-toggle-btn .mini-led.is-lit {
+  background: #d89b52;
+  box-shadow: 0 0 5px rgba(216, 155, 82, 0.6);
+}
+
+#rpm-toggle-btn.is-fast .mini-led.is-lit {
+  background: #e56a3e;
+  box-shadow: 0 0 7px rgba(229, 106, 62, 0.85);
+}
+
+.micro-icon {
+  font-size: 9px;
+  line-height: 1;
+}
+
+.sound-svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+#sound-toggle-btn:not(.is-active) .sound-wave {
+  opacity: 0.28;
+}
+
+/* =========================================================
+   Main Turntable Stage (Strict 100% Fit, Zero Scroll)
+   ========================================================= */
+.turntable-stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(10px, 1.8vh, 22px) clamp(12px, 2vw, 28px);
+  overflow: hidden;
+}
+
+/* Subtle machined flush chassis screws */
+.plinth-screw {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffe3aa 0%, #cf8d48 75%, #9e5b27 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 248, 224, 0.72),
+    0 1px 2px rgba(105, 36, 18, 0.32);
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+.plinth-screw::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  right: 2px;
+  height: 1px;
+  background: rgba(54, 45, 36, 0.45);
+  transform: translateY(-50%) rotate(-28deg);
+}
+
+.screw-tl { top: 16px; left: 18px; }
+.screw-tr { top: 16px; right: 18px; }
+.screw-bl { bottom: 16px; left: 18px; }
+.screw-br { bottom: 16px; right: 18px; }
+
+/* Corner Plinth Telemetry (Desktop only) */
+.plinth-readout {
+  position: absolute;
+  bottom: 22px;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.readout-left {
+  left: 34px;
+}
+
+.readout-right {
+  right: 34px;
+}
+
+.readout-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.readout-align-right {
+  align-items: flex-end;
+}
+
+.readout-kicker {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #7e3e28;
+}
+
+.readout-value {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #4b1f16;
+}
+
+/* Minimal analog VU meter reacting to choreography energy */
+.vu-meter {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 22px;
+  padding: 3px 5px;
+  border-radius: 5px;
+  background: rgba(54, 18, 24, 0.14);
+  border: 1px solid rgba(112, 38, 26, 0.22);
+}
+
+.vu-bar {
+  width: 3px;
+  height: 4px;
+  border-radius: 1.5px;
+  background: var(--track-accent);
+  opacity: 0.92;
+  transition: height 0.14s ease-out, background-color 0.35s ease;
+}
+
+/* =========================================================
+   Turntable Platter Assembly
+   ========================================================= */
+.turntable-assembly {
+  --platter-size: min(calc(100dvh - var(--nav-h) - 28px), calc(100vw - 32px), 840px);
+  position: relative;
+  width: var(--platter-size);
+  height: var(--platter-size);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.turntable-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 22px 42px rgba(102, 26, 18, 0.32)) drop-shadow(0 5px 12px rgba(72, 16, 14, 0.18));
+  cursor: grab;
+  touch-action: none;
+}
+
+.turntable-svg.is-scrubbing {
+  cursor: grabbing;
+}
+
+.label-arc-text {
+  font-family: var(--font-mono);
+  font-size: 8.6px;
+  letter-spacing: 3.1px;
+  fill: #a35a38;
+  text-transform: uppercase;
+}
+
+.label-arc-bottom {
+  font-size: 8px;
+  letter-spacing: 2.7px;
+  fill: #ba6f42;
+}
+
+/* =========================================================
+   Sculptural Braun-Inspired Tonearm (Wide Desktop Only)
+   ========================================================= */
+.tonearm-rig {
+  position: absolute;
+  top: 5.5%;
+  right: -16%;
+  width: 16%;
+  height: 62%;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.tonearm-base {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffebc0 0%, #e1a653 58%, #ab6a29 100%);
+  border: 1px solid rgba(118, 52, 20, 0.35);
+  box-shadow:
+    0 12px 24px rgba(96, 28, 16, 0.28),
+    inset 0 2px 3px rgba(255, 250, 232, 0.85);
+  display: grid;
+  place-items: center;
+}
+
+.tonearm-gimbal {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #4b1d24 0%, #240c12 100%);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 224, 180, 0.28),
+    0 3px 6px rgba(30, 6, 12, 0.42);
+  position: relative;
+}
+
+.tonearm-arm {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: calc(var(--platter-size) * 0.43);
+  transform-origin: 4px 0;
+  transform: translate(-50%, 0) rotate(9.5deg);
+  transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tonearm-counterweight {
+  position: absolute;
+  top: -32px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 20px;
+  height: 26px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #a66828 0%, #ffe6b2 45%, #8f541d 100%);
+  box-shadow: 0 3px 6px rgba(68, 22, 14, 0.35);
+}
+
+.tonearm-tube {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 5.5px;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #b57734 0%, #fff0c8 42%, #c9893d 100%);
+  box-shadow: -3px 6px 10px rgba(72, 20, 12, 0.3);
+}
+
+.tonearm-headshell {
+  position: absolute;
+  bottom: -18px;
+  left: 50%;
+  transform: translateX(-50%) rotate(14deg);
+  width: 18px;
+  height: 34px;
+  border-radius: 4px 4px 6px 6px;
+  background: linear-gradient(180deg, #4f1e26 0%, #240c12 100%);
+  border: 1px solid rgba(255, 212, 152, 0.25);
+  box-shadow: -2px 6px 10px rgba(32, 6, 12, 0.45);
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding-bottom: 5px;
+}
+
+.tonearm-stylus-led {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--track-accent);
+  box-shadow: 0 0 6px var(--track-accent);
+  transition: background-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+/* =========================================================
+   Center Vinyl Label Content Disc (Always Upright & Crisp)
+   ========================================================= */
+.center-disc {
+  position: absolute;
+  width: calc(var(--platter-size) * 0.455);
+  height: calc(var(--platter-size) * 0.455);
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(12px, 2.2%, 22px) clamp(14px, 3%, 26px);
+  text-align: center;
+  z-index: 5;
+  pointer-events: auto;
+  user-select: text;
+}
+
+.disc-top-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: clamp(8px, calc(var(--platter-size) * 0.0125), 10px);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  flex-shrink: 0;
+}
+
+/* Delicate vinyl center spindle grommet accent */
+.spindle-pin {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #e6d5bc 0%, #b59168 65%, #7c5c3a 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 250, 240, 0.8),
+    0 1px 2px rgba(42, 30, 18, 0.35);
+}
+
+.disc-body {
+  width: 100%;
+  max-width: 94%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(5px, calc(var(--platter-size) * 0.012), 11px);
+  transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.disc-body.is-switching {
+  opacity: 0;
+  transform: scale(0.965);
+}
+
+.disc-eyebrow {
+  font-family: var(--font-mono);
+  font-size: clamp(8.5px, calc(var(--platter-size) * 0.013), 10.5px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--track-accent);
+  font-weight: 500;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.disc-heading {
+  font-family: var(--font-serif);
+  font-size: clamp(21px, calc(var(--platter-size) * 0.044), 38px);
+  font-weight: 500;
+  line-height: 1.04;
+  letter-spacing: -0.01em;
+  color: var(--ink-dark);
+  margin: 0;
+}
+
+.disc-subtitle {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(13px, calc(var(--platter-size) * 0.021), 18px);
+  color: var(--ink-muted);
+  margin: -3px 0 0;
+  line-height: 1.15;
+}
+
+.disc-copy {
+  font-size: clamp(11px, calc(var(--platter-size) * 0.0175), 14px);
+  line-height: 1.48;
+  color: var(--ink-muted);
+  margin: 0;
+  max-width: 31ch;
+}
+
+.disc-quote {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(13px, calc(var(--platter-size) * 0.02), 16.5px);
+  line-height: 1.3;
+  color: var(--ink-dark);
+  margin: 2px 0 0;
+  max-width: 28ch;
+}
+
+.disc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.disc-tag {
+  font-family: var(--font-mono);
+  font-size: clamp(8px, calc(var(--platter-size) * 0.012), 10px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 3.5px 9px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--track-accent) 16%, #fff3d6);
+  border: 1px solid color-mix(in srgb, var(--track-accent) 42%, transparent);
+  color: #3d1812;
+  font-weight: 500;
+}
+
+.disc-meta {
+  font-family: var(--font-mono);
+  font-size: clamp(8.5px, calc(var(--platter-size) * 0.0125), 10px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-top: 1px;
+}
+
+/* Compact Sessions List inside the circle */
+.disc-sessions {
+  width: 100%;
+  max-width: 30ch;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(5px, calc(var(--platter-size) * 0.01), 9px);
+  margin: 2px 0;
+}
+
+.session-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-bottom: clamp(4px, calc(var(--platter-size) * 0.008), 7px);
+  border-bottom: 1px solid rgba(33, 28, 24, 0.1);
+}
+
+.session-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.session-title {
+  font-size: clamp(11px, calc(var(--platter-size) * 0.0165), 13.5px);
+  font-weight: 600;
+  color: var(--ink-dark);
+  line-height: 1.2;
+}
+
+.session-detail {
+  font-size: clamp(10px, calc(var(--platter-size) * 0.0148), 12px);
+  color: var(--ink-muted);
+  line-height: 1.3;
+}
+
+/* Tactile CTA & Contact Actions inside the Center Label */
+.disc-cta,
+.contact-primary-btn {
+  margin-top: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: clamp(6px, 0.9vh, 8px) clamp(14px, 1.6vw, 18px);
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--track-accent) 72%, #8c2414);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--track-accent) 95%, #ffbd59) 0%,
+    color-mix(in srgb, var(--track-accent) 88%, #701818) 100%
+  );
+  color: #fffcf7;
+  font-size: clamp(10.5px, calc(var(--platter-size) * 0.0155), 12.5px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 245, 220, 0.42),
+    0 5px 14px color-mix(in srgb, var(--track-accent) 38%, transparent);
+  transition: transform 0.14s ease, filter 0.18s ease, box-shadow 0.18s ease;
+}
+
+.disc-cta:hover,
+.contact-primary-btn:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(1.06);
+  box-shadow: 0 7px 18px color-mix(in srgb, var(--track-accent) 50%, transparent);
+}
+
+.contact-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.contact-email-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 11px;
+  border-radius: 999px;
+  background: rgba(235, 118, 62, 0.12);
+  border: 1px solid rgba(224, 96, 52, 0.28);
+}
+
+.contact-email-text {
+  font-family: var(--font-mono);
+  font-size: clamp(9.5px, calc(var(--platter-size) * 0.014), 11.5px);
+  color: var(--ink-dark);
+}
+
+.copy-mini-btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 9px;
+  background: #3d181c;
+  color: #fff5e8;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition: background-color 0.18s ease;
+}
+
+.copy-mini-btn:hover,
+.copy-mini-btn.is-copied {
+  background: var(--track-accent);
+}
+
+/* Bottom Track Dots on the Label */
+.disc-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.disc-dot {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(33, 28, 24, 0.28);
+  background: transparent;
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.disc-dot:hover {
+  border-color: var(--track-accent);
+  transform: scale(1.2);
+}
+
+.disc-dot.is-active {
+  background: var(--track-accent);
+  border-color: var(--track-accent);
+  transform: scale(1.25);
+}
+
+/* =========================================================
+   Responsive Adaptations (Always Single-Page, Zero Scroll!)
+   ========================================================= */
+
+/* Hide tonearm cleanly if horizontal plinth space gets tight */
+@media (max-width: 1120px) {
+  .tonearm-rig {
+    display: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .mixer-rail {
+    grid-template-columns: auto 1fr auto;
+    gap: 8px;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .mixer-btn {
+    min-width: 68px;
+    padding: 4px 6px 5px;
+  }
+
+  .btn-ch {
+    display: none;
+  }
+
+  .plinth-readout {
+    display: none;
+  }
+}
+
+/* Mobile Portrait & Narrow Screens: Compact 2-Row Hardware Mixer + Full-Impact Turntable */
+@media (max-width: 740px) {
+  :root {
+    --nav-h: 100px;
+  }
+
+  .mixer-bar {
+    padding: 6px 10px 7px;
+  }
+
+  .mixer-rail {
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+    gap: 6px 8px;
+  }
+
+  .mixer-brand {
+    grid-column: 1;
+    grid-row: 1;
+    padding: 2px 0;
+  }
+
+  .brand-name {
+    font-size: 16px;
+  }
+
+  .mixer-controls {
+    grid-column: 2;
+    grid-row: 1;
+    gap: 6px;
+  }
+
+  .lang-btn,
+  .hw-micro-btn {
+    height: 28px;
+    min-width: 28px;
+    padding: 0 6px;
+    font-size: 9.5px;
+  }
+
+  #rpm-toggle-btn {
+    display: none;
+  }
+
+  .mixer-channels {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .mixer-btn {
+    min-width: 0;
+    width: 100%;
+    height: 40px;
+    padding: 4px 2px 5px;
+  }
+
+  .btn-led-bar {
+    width: 18px;
+    height: 3px;
+  }
+
+  .btn-label {
+    font-size: 10.5px;
+  }
+
+  .turntable-stage {
+    padding: 0;
+  }
+
+  .plinth-screw {
+    display: none;
+  }
+
+  /* Show compact centered plinth telemetry along the bottom edge on mobile */
+  .plinth-readout.readout-left {
+    display: flex;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+  }
+
+  /* Symmetrically centered turntable with gentle outer rim edge-bleed so center label stays generous & crisp */
+  .turntable-assembly {
+    --platter-size: min(126vw, calc(100dvh - var(--nav-h) - 66px), 520px);
+    transform: translateY(-10px);
+  }
+
+  .label-arc-text {
+    display: none;
+  }
+
+  .center-disc {
+    width: calc(var(--platter-size) * 0.505);
+    height: calc(var(--platter-size) * 0.505);
+    padding: 12px 16px 11px;
+  }
+
+  .disc-top-stamp {
+    font-size: 7.5px;
+    gap: 6px;
+  }
+
+  .spindle-pin {
+    width: 7px;
+    height: 7px;
+  }
+
+  .disc-body {
+    max-width: 96%;
+    gap: 4px;
+  }
+
+  .disc-eyebrow {
+    font-size: 7.5px;
+    letter-spacing: 0.11em;
+  }
+
+  .disc-heading {
+    font-size: clamp(18px, 4.9vw, 23px);
+  }
+
+  .disc-subtitle {
+    font-size: 12.5px;
+  }
+
+  .disc-copy {
+    font-size: 10.5px;
+    line-height: 1.36;
+    max-width: 28ch;
+  }
+
+  .disc-quote {
+    font-size: 11.5px;
+    line-height: 1.25;
+  }
+
+  .disc-meta {
+    font-size: 7.8px;
+    letter-spacing: 0.11em;
+  }
+
+  .disc-sessions {
+    gap: 4px;
+    margin: 1px 0;
+  }
+
+  .session-row {
+    padding-bottom: 3px;
+  }
+
+  .session-title {
+    font-size: 10.5px;
+  }
+
+  .session-detail {
+    font-size: 9.2px;
+    line-height: 1.24;
+  }
+
+  .disc-cta,
+  .contact-primary-btn {
+    padding: 5px 12px;
+    font-size: 10px;
+    margin-top: 2px;
+  }
+
+  .contact-actions {
+    gap: 4px;
+  }
+
+  .contact-email-pill {
+    padding: 3px 4px 3px 8px;
+    gap: 4px;
+  }
+
+  .contact-email-text {
+    font-size: 8.5px;
+    white-space: nowrap;
+  }
+
+  .copy-mini-btn {
+    padding: 2.5px 6px;
+    font-size: 7.8px;
+  }
+
+  .disc-tag {
+    padding: 2px 6px;
+    font-size: 7.5px;
+  }
+
+  .disc-dots {
+    gap: 6px;
+  }
+
+  .disc-dot {
+    width: 6px;
+    height: 6px;
+  }
+}
+
+/* Very short landscape screens (e.g. small laptops 1280x640) */
+@media (max-height: 680px) and (min-width: 741px) {
+  :root {
+    --nav-h: 60px;
+  }
+
+  .mixer-btn {
+    height: 40px;
+  }
+
+  .turntable-assembly {
+    --platter-size: min(calc(100dvh - var(--nav-h) - 16px), calc(100vw - 24px), 780px);
+  }
+
+  .disc-copy {
+    line-height: 1.38;
+  }
+}

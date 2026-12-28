@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Katrin Unterhofer — Zertifizierte Rio Abierto Trainerin</title>
+    <meta
+      name="description"
+      content="Katrin Unterhofer — Zertifizierte Rio Abierto Trainerin in Südtirol. Bewegung, Musik, Atem und Präsenz im Kreis (Deutsch, Italiano, English)."
+    />
+    <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app" class="deck-shell" data-track="home" data-playing="true">
+      <!-- Top Physical Mixer Navbar -->
+      <header class="mixer-bar" aria-label="Sound console navigation">
+        <div class="mixer-rail">
+          <!-- Brand Nameplate -->
+          <button
+            type="button"
+            class="mixer-brand"
+            id="brand-home-btn"
+            aria-label="Katrin Unterhofer — Home"
+          >
+            <span class="power-led" aria-hidden="true"></span>
+            <span class="brand-text">
+              <span class="brand-name">Katrin Unterhofer</span>
+              <span class="brand-sub" id="brand-sub">RÍO ABIERTO · SÜDTIROL</span>
+            </span>
+          </button>
+
+          <!-- Physical Sound Control Channel Buttons -->
+          <nav class="mixer-channels" id="mixer-channels" role="tablist" aria-label="Sections">
+            <!-- Populated dynamically from TRACKS -->
+          </nav>
+
+          <!-- Right Physical Utility Cluster: Language + Turntable Controls -->
+          <div class="mixer-controls">
+            <div class="lang-bank" role="group" aria-label="Language">
+              <button type="button" class="lang-btn is-active" data-lang="de" aria-pressed="true">
+                <span class="mini-led" aria-hidden="true"></span>
+                <span>DE</span>
+              </button>
+              <button type="button" class="lang-btn" data-lang="it" aria-pressed="false">
+                <span class="mini-led" aria-hidden="true"></span>
+                <span>IT</span>
+              </button>
+              <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">
+                <span class="mini-led" aria-hidden="true"></span>
+                <span>EN</span>
+              </button>
+            </div>
+
+            <div class="transport-bank" role="group" aria-label="Turntable controls">
+              <button
+                type="button"
+                class="hw-micro-btn"
+                id="rpm-toggle-btn"
+                aria-label="Toggle 33 / 45 RPM"
+                title="33 / 45 RPM"
+              >
+                <span class="mini-led is-lit" aria-hidden="true"></span>
+                <span class="micro-label" id="rpm-label">33</span>
+              </button>
+
+              <button
+                type="button"
+                class="hw-micro-btn is-active"
+                id="play-toggle-btn"
+                aria-pressed="true"
+                aria-label="Pause turntable"
+                title="Start / Stop"
+              >
+                <span class="mini-led" aria-hidden="true"></span>
+                <span class="micro-icon" id="play-icon" aria-hidden="true">❚❚</span>
+              </button>
+
+              <button
+                type="button"
+                class="hw-micro-btn"
+                id="sound-toggle-btn"
+                aria-pressed="false"
+                aria-label="Toggle tactile sound"
+                title="Cue sound"
+              >
+                <span class="mini-led" aria-hidden="true"></span>
+                <svg class="sound-svg" viewBox="0 0 18 18" aria-hidden="true">
+                  <path
+                    d="M3 6.8h3.1l3.6-3v10.4l-3.6-3H3z"
+                    fill="currentColor"
+                  />
+                  <path
+                    class="sound-wave"
+                    d="M12.2 6.3a3.8 3.8 0 0 1 0 5.4M14.3 4.3a6.6 6.6 0 0 1 0 9.4"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Non-Scrolling Turntable Plinth Stage -->
+      <main class="turntable-stage">
+        <!-- Subtle machined corner chassis screws -->
+        <span class="plinth-screw screw-tl" aria-hidden="true"></span>
+        <span class="plinth-screw screw-tr" aria-hidden="true"></span>
+        <span class="plinth-screw screw-bl" aria-hidden="true"></span>
+        <span class="plinth-screw screw-br" aria-hidden="true"></span>
+
+        <!-- Engraved Plinth Telemetry: Bottom Left (Desktop) -->
+        <aside class="plinth-readout readout-left" aria-hidden="true">
+          <div class="vu-meter" id="vu-meter">
+            <span class="vu-bar"></span>
+            <span class="vu-bar"></span>
+            <span class="vu-bar"></span>
+            <span class="vu-bar"></span>
+            <span class="vu-bar"></span>
+            <span class="vu-bar"></span>
+            <span class="vu-bar"></span>
+          </div>
+          <div class="readout-lines">
+            <span class="readout-kicker" id="choreo-kicker">CHOREOGRAPHY</span>
+            <span class="readout-value" id="choreo-readout">01 · ÖFFNUNG</span>
+          </div>
+        </aside>
+
+        <!-- Engraved Plinth Telemetry: Bottom Right (Desktop) -->
+        <aside class="plinth-readout readout-right" aria-hidden="true">
+          <div class="readout-lines readout-align-right">
+            <span class="readout-kicker" id="hint-keys">TASTEN 1–5 · LEERTASTE</span>
+            <span class="readout-value" id="plinth-region">MERAN · SÜDTIROL</span>
+          </div>
+        </aside>
+
+        <!-- Centered Turntable + Dancing Hand Ring + Content Disc -->
+        <div class="turntable-assembly">
+          <svg
+            id="turntable-svg"
+            class="turntable-svg"
+            viewBox="-500 -500 1000 1000"
+            role="img"
+            aria-label="Turntable platter framed by eight pairs of dancing hands pointing toward the center"
+          >
+            <defs>
+              <!-- Warm brushed champagne-brass platter rim -->
+              <linearGradient id="bezel-metal" x1="12%" y1="8%" x2="88%" y2="92%">
+                <stop offset="0%" stop-color="#FFE4A8" />
+                <stop offset="34%" stop-color="#E4A955" />
+                <stop offset="64%" stop-color="#FFEAB8" />
+                <stop offset="100%" stop-color="#C27E35" />
+              </linearGradient>
+
+              <!-- Deep rich sunlit plum-burgundy colored audiophile vinyl -->
+              <radialGradient id="vinyl-surface" cx="42%" cy="34%" r="72%">
+                <stop offset="0%" stop-color="#4B1B2B" />
+                <stop offset="48%" stop-color="#31111F" />
+                <stop offset="100%" stop-color="#1E0914" />
+              </radialGradient>
+
+              <!-- Fixed warm sunset specular sheen across the colored vinyl -->
+              <linearGradient id="vinyl-specular" x1="10%" y1="6%" x2="90%" y2="94%">
+                <stop offset="0%" stop-color="#FFD48A" stop-opacity="0.2" />
+                <stop offset="28%" stop-color="#FF8860" stop-opacity="0.04" />
+                <stop offset="50%" stop-color="#FF9B6B" stop-opacity="0" />
+                <stop offset="72%" stop-color="#FF728A" stop-opacity="0.05" />
+                <stop offset="100%" stop-color="#FFD07F" stop-opacity="0.16" />
+              </linearGradient>
+
+              <!-- Warm sunlit archival cream vinyl center label -->
+              <radialGradient id="label-paper" cx="44%" cy="32%" r="70%">
+                <stop offset="0%" stop-color="#FFFDF7" />
+                <stop offset="62%" stop-color="#FFF5E4" />
+                <stop offset="100%" stop-color="#FDE3BE" />
+              </radialGradient>
+
+              <!-- Soft sculptural shadow beneath dancing hands -->
+              <filter id="hand-shadow" x="-25%" y="-25%" width="150%" height="150%">
+                <feDropShadow dx="0" dy="3.5" stdDeviation="4.5" flood-color="#14040A" flood-opacity="0.58" />
+              </filter>
+
+              <!-- Outer vinyl clip so wrists emerge smoothly from under the rim -->
+              <clipPath id="vinyl-ring-clip">
+                <circle cx="0" cy="0" r="476.5" />
+              </clipPath>
+
+              <!-- Curved text arcs along inside rim of the center record label -->
+              <path id="label-arc-top" d="M -234,0 A 234,234 0 0,1 234,0" fill="none" />
+              <path id="label-arc-bottom" d="M -242,0 A 242,242 0 0,0 242,0" fill="none" />
+            </defs>
+
+            <!-- Recessed plinth platter well -->
+            <circle cx="0" cy="0" r="497.5" fill="rgba(128, 42, 24, 0.24)" />
+            <circle cx="0" cy="0" r="493.5" fill="url(#bezel-metal)" stroke="rgba(130, 62, 22, 0.42)" stroke-width="1.6" />
+            <circle cx="0" cy="0" r="479.5" fill="#1F0A14" />
+
+            <!-- Rotating Turntable Platter Group -->
+            <g id="turntable-platter-rotator">
+              <!-- Stroboscopic platter bevel dots -->
+              <g id="strobe-dots-layer"></g>
+
+              <!-- Vinyl platter base -->
+              <circle cx="0" cy="0" r="477.5" fill="url(#vinyl-surface)" />
+
+              <!-- Concentric micro-grooves -->
+              <g id="vinyl-grooves-layer"></g>
+
+              <!-- Subtle rhythmic breath halos rotating gently on the vinyl ring -->
+              <circle
+                id="vinyl-pulse-outer"
+                cx="0"
+                cy="0"
+                r="306"
+                fill="none"
+                stroke="#FFB84D"
+                stroke-width="1.5"
+                stroke-dasharray="5 8"
+                stroke-opacity="0.34"
+              />
+              <circle
+                id="vinyl-pulse-inner"
+                cx="0"
+                cy="0"
+                r="280"
+                fill="none"
+                stroke="#FF7D59"
+                stroke-width="1.35"
+                stroke-dasharray="14 10"
+                stroke-opacity="0.38"
+              />
+            </g>
+
+            <!-- Fixed overhead studio sheen on vinyl ring -->
+            <path
+              d="M 0 -477 A 477 477 0 1 0 0 477 A 477 477 0 1 0 0 -477 Z M 0 -264 A 264 264 0 1 1 0 264 A 264 264 0 1 1 0 -264 Z"
+              fill="url(#vinyl-specular)"
+              fill-rule="evenodd"
+              pointer-events="none"
+            />
+
+            <!-- Stationary Ring of 8 Dancing Hand Pairs (anchored in place, dancing on the spot above the spinning vinyl) -->
+            <g id="dancing-hands-layer" clip-path="url(#vinyl-ring-clip)"></g>
+
+            <!-- Subtle recessed bezel inner shadow so wrists emerge naturally from under the platter rim -->
+            <circle
+              cx="0"
+              cy="0"
+              r="474"
+              fill="none"
+              stroke="rgba(26, 7, 16, 0.62)"
+              stroke-width="10"
+              pointer-events="none"
+            />
+
+            <!-- Subtle inner rim lip separating vinyl dance ring and archival center label -->
+            <circle cx="0" cy="0" r="267" fill="none" stroke="rgba(28, 7, 15, 0.72)" stroke-width="5" pointer-events="none" />
+            <circle cx="0" cy="0" r="263.5" fill="url(#label-paper)" stroke="var(--track-accent, #ff5d3a)" stroke-width="2.6" />
+            <circle
+              id="label-accent-ring"
+              cx="0"
+              cy="0"
+              r="253.5"
+              fill="none"
+              stroke="#E69A32"
+              stroke-width="1.2"
+              stroke-opacity="0.62"
+            />
+
+            <!-- Authentic Archival Record Label Curved Micro-Typography -->
+            <text class="label-arc-text" pointer-events="none">
+              <textPath id="arc-text-top" href="#label-arc-top" startOffset="50%" text-anchor="middle">
+                RÍO ABIERTO · KATRIN UNTERHOFER · MERAN · SÜDTIROL
+              </textPath>
+            </text>
+            <text class="label-arc-text label-arc-bottom" pointer-events="none">
+              <textPath id="arc-text-bottom" href="#label-arc-bottom" startOffset="50%" text-anchor="middle">
+                BEWEGUNG · MUSIK · ATEM · PRÄSENZ · LEBENSFREUDE
+              </textPath>
+            </text>
+          </svg>
+
+          <!-- Sculptural Turntable Tonearm (Desktop wide plinths) -->
+          <div class="tonearm-rig" aria-hidden="true">
+            <div class="tonearm-base">
+              <div class="tonearm-gimbal">
+                <div class="tonearm-arm" id="tonearm-arm">
+                  <span class="tonearm-counterweight"></span>
+                  <span class="tonearm-tube"></span>
+                  <span class="tonearm-headshell">
+                    <span class="tonearm-stylus-led"></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Center Vinyl Label Interactive Content (stays upright & perfectly legible) -->
+          <section class="center-disc" aria-live="polite">
+            <div class="disc-top-stamp">
+              <span class="disc-side" id="disc-side">SEITE A</span>
+              <span class="spindle-pin" aria-hidden="true"></span>
+              <span class="disc-track-num" id="disc-track-num">01 / 05</span>
+            </div>
+
+            <div class="disc-body" id="disc-content" role="tabpanel">
+              <!-- Active track content rendered dynamically -->
+            </div>
+
+            <div class="disc-dots" id="disc-dots" aria-label="Track indicators">
+              <!-- Populated dynamically from TRACKS -->
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
