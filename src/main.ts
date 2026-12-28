@@ -1,5 +1,5 @@
 import './styles.css';
-import { SynchronizedGrooveEngine, type MusicSyncState } from './audio';
+import { SynchronizedGrooveEngine } from './audio';
 import {
   CONTACT_INFO,
   CONTENT,
@@ -9,6 +9,7 @@ import {
   type TrackId,
   type TrackMeta,
 } from './data/content';
+import { FEELINGS } from './feelings';
 import { RECORDS } from './records.ts';
 import { RingText } from './ring-text';
 import { Turntable } from './turntable';
@@ -42,24 +43,19 @@ class RioAbiertoTurntableApp {
   private groove: SynchronizedGrooveEngine;
   private engine: Turntable;
   private ringText: RingText;
-  /** The question at the start waits for an answer, or for any other way in. */
-  private arriving = true;
+  /** The page opens with a question and waits for an answer, or for any other way in. */
+  private asking = true;
+  /** The answer stays on the label until the visitor moves on. */
+  private felt?: number;
 
   // Key DOM refs
   private shell = document.getElementById('app') as HTMLElement;
   private channelsEl = document.getElementById('mixer-channels') as HTMLElement;
   private discContentEl = document.getElementById('disc-content') as HTMLElement;
-  private discDotsEl = document.getElementById('disc-dots') as HTMLElement;
-  private discSideEl = document.getElementById('disc-side') as HTMLElement;
-  private discTrackNumEl = document.getElementById('disc-track-num') as HTMLElement;
   private brandSubEl = document.getElementById('brand-sub') as HTMLElement;
-  private arcTopEl = document.getElementById('arc-text-top') as unknown as SVGTextPathElement;
-  private arcBottomEl = document.getElementById('arc-text-bottom') as unknown as SVGTextPathElement;
   private tonearmEl = document.getElementById('tonearm-arm') as unknown as SVGGElement;
-  private choreoReadoutEl = document.getElementById('choreo-readout') as HTMLElement;
   private songCreditEl = document.getElementById('song-credit') as HTMLElement;
   private hintKeysEl = document.getElementById('hint-keys') as HTMLElement;
-  private plinthRegionEl = document.getElementById('plinth-region') as HTMLElement;
 
   private playBtn = document.getElementById('play-toggle-btn') as HTMLButtonElement;
   private rpmBtn = document.getElementById('rpm-toggle-btn') as HTMLButtonElement;
@@ -68,12 +64,9 @@ class RioAbiertoTurntableApp {
   private brandBtn = document.getElementById('brand-home-btn') as HTMLButtonElement;
 
   private langButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.lang-btn'));
-  private vuBars = Array.from(document.querySelectorAll<HTMLElement>('.vu-bar'));
 
   private channelButtons = new Map<TrackId, HTMLButtonElement>();
-  private dotButtons = new Map<TrackId, HTMLButtonElement>();
   private switchTimer: number | null = null;
-  private vuTick = 0;
 
   constructor() {
     const svg = document.getElementById('turntable-svg') as unknown as SVGSVGElement;
@@ -84,19 +77,12 @@ class RioAbiertoTurntableApp {
 
     this.engine = new Turntable(svg, {
       sampleSync: () => this.groove.sampleSync(),
-      onPulse: (sync) => this.updateVuMeter(sync),
-      onSplash: (place, depth) => {
-        this.endArrival();
-        this.groove.playRipple(place, depth);
-      },
+      onSplash: (place, depth) => this.groove.playRipple(place, depth),
       onCircle: () => {
         this.groove.playCircle();
         this.ringText.say(UI_STRINGS[this.lang].circleClosed, 6);
       },
-      onGrab: () => {
-        this.endArrival();
-        this.groove.beginScratch();
-      },
+      onGrab: () => this.groove.beginScratch(),
       onScratch: (turns, elapsed) => this.groove.scratchBy(turns, elapsed),
       onRelease: () => this.groove.endScratch(),
     });
@@ -110,9 +96,8 @@ class RioAbiertoTurntableApp {
     this.groove.setPlaying(this.engine.getPlaying());
 
     this.buildMixerChannels();
-    this.buildDiscDots();
     this.bindControls();
-    this.bindFirstGesture();
+    this.bindGestures();
     this.bindKeyboard();
 
     this.syncLanguageUI();
@@ -121,6 +106,7 @@ class RioAbiertoTurntableApp {
     this.applyTrack(this.activeTrack, { animate: false, playAudio: false });
 
     this.engine.start();
+    document.fonts.addEventListener('loadingdone', () => this.fitTitle());
 
     // The page itself comes first. The record is then ready before anyone grabs it.
     if (document.readyState === 'complete') this.groove.preload();
@@ -146,7 +132,6 @@ class RioAbiertoTurntableApp {
       btn.append(ch, label);
 
       btn.addEventListener('click', () => {
-        this.groove.unlockIfArmed();
         this.selectTrack(track.id);
       });
 
@@ -155,41 +140,8 @@ class RioAbiertoTurntableApp {
     });
   }
 
-  private buildDiscDots(): void {
-    this.discDotsEl.innerHTML = '';
-    TRACKS.forEach((track) => {
-      const dot = el('button', 'disc-dot');
-      dot.type = 'button';
-      dot.dataset.track = track.id;
-      dot.setAttribute('aria-label', CONTENT[this.lang][track.id].navLabel);
-      dot.addEventListener('click', () => {
-        this.groove.unlockIfArmed();
-        this.selectTrack(track.id);
-      });
-      this.discDotsEl.appendChild(dot);
-      this.dotButtons.set(track.id, dot);
-    });
-  }
-
-  /** The first touch or key anywhere sets the stuck record free and lets the music in. */
-  private bindFirstGesture(): void {
-    const start = (ev: Event) => {
-      const key = ev instanceof KeyboardEvent ? ev.key : '';
-      const modified = ev instanceof KeyboardEvent && (ev.ctrlKey || ev.metaKey || ev.altKey);
-      if (modified || ['Tab', 'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'Escape'].includes(key)) return;
-      if (this.engine.loosen(ev instanceof PointerEvent ? ev : undefined)) this.groove.free();
-      // The buttons for sound and pause, and their shortcuts, handle their own first gesture.
-      const target = ev.target instanceof Element ? ev.target : document.body;
-      if (target.closest('#sound-toggle-btn, #play-toggle-btn')) return;
-      if (key.toLowerCase() === 'm' || (key === ' ' && target === document.body)) return;
-      if (this.groove.unlockIfArmed()) {
-        this.syncSoundUI(true, false);
-      }
-      window.removeEventListener('pointerdown', start, true);
-      window.removeEventListener('keydown', start, true);
-    };
-    window.addEventListener('pointerdown', start, true);
-    window.addEventListener('keydown', start, true);
+  /** Phones only let the music in once the finger has lifted. */
+  private bindGestures(): void {
     for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
       window.addEventListener(type, () => this.groove.wake(), true);
     }
@@ -197,7 +149,6 @@ class RioAbiertoTurntableApp {
 
   private bindControls(): void {
     this.brandBtn.addEventListener('click', () => {
-      this.groove.unlockIfArmed();
       this.selectTrack('home');
     });
 
@@ -205,7 +156,6 @@ class RioAbiertoTurntableApp {
       btn.addEventListener('click', () => {
         const nextLang = btn.dataset.lang as Lang | undefined;
         if (!nextLang || nextLang === this.lang) return;
-        this.groove.unlockIfArmed();
         this.setLanguage(nextLang);
       });
     });
@@ -219,7 +169,7 @@ class RioAbiertoTurntableApp {
       this.groove.unlockIfArmed();
       this.groove.playDetentClick(nextRpm === 45 ? 1.25 : 0.9);
       this.rpmLabelEl.textContent = String(nextRpm);
-      this.updateReadouts();
+      this.updateCredit();
     });
 
     this.soundBtn.addEventListener('click', () => {
@@ -280,8 +230,8 @@ class RioAbiertoTurntableApp {
     this.lang = next;
     this.groove.playDetentClick(1.18);
     this.syncLanguageUI();
-    this.renderCenterContent(this.activeTrack);
-    this.updateReadouts();
+    this.renderCenter();
+    this.updateCredit();
   }
 
   private togglePlaying(): void {
@@ -291,32 +241,50 @@ class RioAbiertoTurntableApp {
     if (playing) this.groove.unlockIfArmed();
     this.groove.playDetentClick(playing ? 1.05 : 0.82);
     this.syncPlayUI();
-    if (this.arriving) return;
+    if (this.asking) return;
     if (this.engine.isResting()) this.ringText.say(UI_STRINGS[this.lang].stillness, 7);
     else this.ringText.clear();
   }
 
-  private askArrival(): void {
-    const { arrivalQuestion, arrivalWords } = UI_STRINGS[this.lang];
-    this.ringText.ask(arrivalQuestion, arrivalWords, (index, x, y) => {
-      this.arriving = false;
-      this.engine.feel(index, x, y);
+  private ask(): void {
+    const { arrivalQuestion, arrivalWords, arrivalReplies, arrivalHint } = UI_STRINGS[this.lang];
+    const words = FEELINGS.map(({ turn, ink }, i) => ({ text: arrivalWords[i], turn, ink }));
+    this.ringText.ask(arrivalQuestion, words, (index) => {
+      this.engine.lean(index);
+      // The picture under the hand already tells what will follow.
+      const hint = this.discContentEl.querySelector('.ask-hint');
+      if (!hint) return;
+      hint.textContent = index < 0 ? arrivalHint : arrivalReplies[index];
+      hint.classList.toggle('is-reply', index >= 0);
+    }, (index) => {
+      this.groove.unlockIfArmed();
+      this.engine.feel(index);
       this.groove.feel(index);
-      this.ringText.say(UI_STRINGS[this.lang].arrivalReplies[index]);
+      this.stopAsking();
+      this.felt = index;
+      this.switchCenter(() => this.discContentEl.querySelector<HTMLElement>('.disc-cta')?.focus({ preventScroll: true }));
     });
   }
 
-  private endArrival(): void {
-    if (!this.arriving) return;
-    this.arriving = false;
+  private stopAsking(): void {
+    if (!this.asking) return;
+    this.asking = false;
+    this.shell.classList.remove('is-asking');
     this.ringText.clear();
+    this.engine.open();
+    this.placeArm();
+  }
+
+  /** The arm rests beside the record until the needle comes down. */
+  private placeArm(): void {
+    const parked = this.asking && !this.groove.isSoundActive();
+    this.tonearmEl.style.transform = `rotate(${parked ? -8.7 : this.getTrackMeta(this.activeTrack).tonearmDeg}deg)`;
   }
 
   private syncPlayUI(): void {
     const playing = this.engine.getPlaying();
     const ui = UI_STRINGS[this.lang];
     this.shell.dataset.playing = String(playing);
-    if (!playing) this.vuBars.forEach(bar => { bar.style.height = '3px'; });
     const action = playing ? ui.pauseLabel : ui.playLabel;
     this.playBtn.setAttribute('aria-label', action);
     this.playBtn.title = action;
@@ -326,6 +294,7 @@ class RioAbiertoTurntableApp {
     this.soundBtn.classList.toggle('is-active', active);
     this.soundBtn.classList.toggle('is-armed', armed);
     this.soundBtn.setAttribute('aria-pressed', String(active));
+    this.placeArm();
   }
 
   private syncLanguageUI(): void {
@@ -335,18 +304,9 @@ class RioAbiertoTurntableApp {
 
     this.brandSubEl.textContent = ui.mixerBrandSub;
     this.brandBtn.setAttribute('aria-label', `${CONTACT_INFO.name} — ${CONTENT[this.lang].home.navLabel}`);
-    this.discSideEl.textContent = ui.sideLabel;
-    this.arcTopEl.textContent = ui.ringArcTop;
-    this.arcBottomEl.textContent = ui.ringArcBottom;
     this.hintKeysEl.textContent = ui.hintKeys;
     this.soundBtn.setAttribute('aria-label', ui.soundLabel);
     this.soundBtn.title = `${ui.soundLabel} (M)`;
-    this.plinthRegionEl.textContent =
-      this.lang === 'de'
-        ? CONTACT_INFO.regionDe
-        : this.lang === 'it'
-          ? CONTACT_INFO.regionIt
-          : CONTACT_INFO.regionEn;
 
     this.langButtons.forEach((btn) => {
       const isActive = btn.dataset.lang === this.lang;
@@ -359,17 +319,19 @@ class RioAbiertoTurntableApp {
       const btn = this.channelButtons.get(track.id);
       const labelNode = btn?.querySelector('.btn-label');
       if (labelNode) labelNode.textContent = label;
-      const dot = this.dotButtons.get(track.id);
-      dot?.setAttribute('aria-label', label);
     });
 
     this.syncPlayUI();
-    if (this.arriving) this.askArrival();
+    if (this.asking) this.ask();
   }
 
   private selectTrack(id: TrackId): void {
-    this.endArrival();
+    this.groove.unlockIfArmed();
+    const opening = this.asking || this.felt !== undefined;
+    this.stopAsking();
+    this.felt = undefined;
     if (id === this.activeTrack) {
+      if (opening) this.switchCenter();
       this.engine.setChoreography(this.getTrackMeta(id).choreography, true);
       this.groove.playDetentClick(1.0);
       return;
@@ -396,47 +358,30 @@ class RioAbiertoTurntableApp {
     this.discContentEl.setAttribute('aria-labelledby', selected.id);
     if (focusInTabs) selected.focus({ preventScroll: true });
 
-    // Update bottom center-disc dots
-    this.dotButtons.forEach((dot, trackId) => {
-      dot.classList.toggle('is-active', trackId === id);
-      dot.setAttribute('aria-current', String(trackId === id));
-    });
-
     // Glide SVG brass tonearm smoothly across the turntable vinyl grooves
-    this.tonearmEl.style.transform = `rotate(${meta.tonearmDeg}deg)`;
+    this.placeArm();
 
     // Switch the music and the character of the river together
     this.groove.setTrack(id);
     this.engine.setChoreography(meta.choreography, opts.animate);
 
-    // Update track number & plinth choreography readout
-    this.discTrackNumEl.textContent = `${meta.number} / 0${TRACKS.length}`;
-    this.updateReadouts();
+    this.updateCredit();
+    if (opts.animate) this.switchCenter();
+    else this.renderCenter();
+  }
 
-    if (this.switchTimer !== null) {
-      window.clearTimeout(this.switchTimer);
-      this.switchTimer = null;
-    }
-
-    if (!opts.animate) {
-      this.renderCenterContent(id);
-      return;
-    }
-
+  private switchCenter(then?: () => void): void {
+    if (this.switchTimer !== null) window.clearTimeout(this.switchTimer);
     this.discContentEl.classList.add('is-switching');
     this.switchTimer = window.setTimeout(() => {
-      this.renderCenterContent(id);
+      this.renderCenter();
       this.discContentEl.classList.remove('is-switching');
       this.switchTimer = null;
+      then?.();
     }, 150);
   }
 
-  private updateReadouts(): void {
-    const meta = this.getTrackMeta(this.activeTrack);
-    const content = CONTENT[this.lang][this.activeTrack];
-    const bpm = this.groove.getCurrentBpm();
-    this.choreoReadoutEl.textContent = `${meta.number} · ${content.choreographyName} · ${bpm} BPM`;
-
+  private updateCredit(): void {
     const { title, artist, source, licence, licenceUrl } = RECORDS[this.activeTrack].score;
     const link = (text: string, href: string, hint: string) => {
       const a = el('a', undefined, text);
@@ -452,37 +397,64 @@ class RioAbiertoTurntableApp {
     );
   }
 
+  private renderCenter(): void {
+    if (this.asking) this.renderQuestion();
+    else if (this.felt !== undefined) this.renderAnswer(this.felt);
+    else this.renderCenterContent(this.activeTrack);
+    this.fitTitle();
+  }
+
+  /** The title grows until its lines reach the edge of the round label. */
+  private fitTitle(): void {
+    const title = this.discContentEl.querySelector<HTMLElement>('.disc-heading')!;
+    const disc = this.discContentEl.parentElement!.getBoundingClientRect();
+    const lines = document.createRange();
+    lines.selectNodeContents(title);
+    const fits = () => [...lines.getClientRects()].every(({ left, right, top, height }) =>
+      [left, right].every((x) => [top + height * .2, top + height * .8].every((y) =>
+        Math.hypot(x - disc.x - disc.width / 2, y - disc.y - disc.height / 2) < disc.width * .473)));
+    for (let size = 100; size >= 50; size -= 2) {
+      title.style.setProperty('--fit', String(size / 1000));
+      if (fits()) return;
+    }
+  }
+
+  private goButton(className: string, label: string, target: TrackId): HTMLButtonElement {
+    const button = el('button', className, `${label} →`);
+    button.type = 'button';
+    button.addEventListener('click', () => this.selectTrack(target));
+    return button;
+  }
+
+  private renderQuestion(): void {
+    const ui = UI_STRINGS[this.lang];
+    const details = el('div', 'disc-details');
+    details.append(el('p', 'disc-lead ask-hint', ui.arrivalHint), el('p', 'disc-copy', ui.arrivalContext),
+      this.goButton('disc-link', ui.arrivalSkip, 'home'));
+    this.discContentEl.replaceChildren(el('h1', 'disc-heading ask-heading', ui.arrivalQuestion), details);
+  }
+
+  /** Meet the visitors where they are, and invite them to come along. */
+  private renderAnswer(feeling: number): void {
+    const ui = UI_STRINGS[this.lang];
+    const details = el('div', 'disc-details');
+    details.append(
+      el('p', 'disc-lead', ui.arrivalInvitations[feeling]),
+      this.goButton('disc-cta', CONTENT[this.lang].sessions.ctaLabel!, 'contact'),
+      this.goButton('disc-link', ui.arrivalAbout, 'method'),
+    );
+    this.discContentEl.replaceChildren(el('h1', 'disc-heading answer-heading', ui.arrivalReplies[feeling]), details);
+  }
+
   private renderCenterContent(id: TrackId): void {
     const data = CONTENT[this.lang][id];
     const ui = UI_STRINGS[this.lang];
 
-    const frag = document.createDocumentFragment();
-
-    frag.appendChild(el('p', 'disc-eyebrow', data.eyebrow));
-    frag.appendChild(el('h1', 'disc-heading', data.heading));
-
-    if (data.subtitle) {
-      frag.appendChild(el('p', 'disc-subtitle', data.subtitle));
-    }
-
-    // Narrow layouts keep the title and action on the record and place longer text below it.
+    // The record carries only the title. Everything else stands in large type beside it.
     const details = el('div', 'disc-details');
-    frag.appendChild(details);
-    if (data.body) {
-      details.appendChild(el('p', 'disc-copy', data.body));
-    }
-
-    if (data.tags && data.tags.length > 0) {
-      const tagsWrap = el('div', 'disc-tags');
-      data.tags.forEach((tag) => {
-        tagsWrap.appendChild(el('span', 'disc-tag', tag));
-      });
-      details.appendChild(tagsWrap);
-    }
-
-    if (data.quote) {
-      details.appendChild(el('p', 'disc-quote', data.quote));
-    }
+    this.discContentEl.replaceChildren(el('h1', 'disc-heading', data.heading), details);
+    if (data.lead) details.append(el('p', 'disc-lead', data.lead));
+    if (data.body) details.append(el('p', 'disc-copy', data.body));
 
     if (data.items && data.items.length > 0) {
       const list = el('div', 'disc-sessions');
@@ -515,8 +487,7 @@ class RioAbiertoTurntableApp {
       });
 
       pill.append(emailSpan, copyBtn);
-      frag.appendChild(mailLink);
-      details.appendChild(pill);
+      details.append(mailLink, pill);
 
       const instagram = el('a', 'contact-instagram');
       instagram.href = `https://www.instagram.com/${CONTACT_INFO.instagram}/`;
@@ -528,53 +499,9 @@ class RioAbiertoTurntableApp {
         <circle class="dot" cx="11.7" cy="4.3" r=".9" /></svg>`;
       instagram.append(`@${CONTACT_INFO.instagram}`);
       details.appendChild(instagram);
-      details.appendChild(el('p', 'disc-meta', `${data.locationLine ?? ''} · ${ui.languagesSpoken}`));
-    } else {
-      if (data.locationLine) {
-        frag.appendChild(el('p', 'disc-meta', data.locationLine));
-      }
-
-      if (data.ctaLabel && data.ctaTarget) {
-        const target = data.ctaTarget;
-        const cta = el('button', 'disc-cta', `${data.ctaLabel} →`);
-        cta.type = 'button';
-        cta.addEventListener('click', () => {
-          this.groove.unlockIfArmed();
-          this.selectTrack(target);
-        });
-        frag.appendChild(cta);
-      }
+    } else if (data.ctaLabel && data.ctaTarget) {
+      details.append(this.goButton('disc-cta', data.ctaLabel, data.ctaTarget));
     }
-
-    this.discContentEl.innerHTML = '';
-    this.discContentEl.appendChild(frag);
-  }
-
-  private updateVuMeter(sync: MusicSyncState): void {
-    this.vuTick += 1;
-    if (this.vuTick % 2 !== 0) return;
-
-    const playing = this.engine.getPlaying();
-    // 7 frequency-weighted bars: bass frame-drum on left, conga mid, marimba melody on right!
-    const bands = [
-      sync.kickPulse * 1.0,
-      sync.kickPulse * 0.85 + sync.accentPulse * 0.25,
-      sync.kickPulse * 0.55 + sync.accentPulse * 0.65,
-      sync.accentPulse * 0.95 + sync.melodyPulse * 0.3,
-      sync.accentPulse * 0.55 + sync.melodyPulse * 0.75,
-      sync.melodyPulse * 0.95 + sync.phraseBreath * 0.2,
-      sync.melodyPulse * 0.72 + sync.phraseBreath * 0.3,
-    ];
-
-    this.vuBars.forEach((bar, i) => {
-      if (!playing) {
-        bar.style.height = '3px';
-        return;
-      }
-      const level = Math.min(1, bands[i] ?? 0);
-      const h = Math.round(3 + level * 13);
-      bar.style.height = `${h}px`;
-    });
   }
 }
 

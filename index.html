@@ -17,7 +17,7 @@
     />
   </head>
   <body>
-    <div id="app" class="deck-shell" data-track="home" data-playing="true">
+    <div id="app" class="deck-shell is-asking" data-track="home" data-playing="true">
       <header class="mixer-bar">
         <div class="mixer-rail">
           <button type="button" class="mixer-brand" id="brand-home-btn">
@@ -36,230 +36,163 @@
             </svg>
           </nav>
 
-          <div class="mixer-controls">
-            <div class="lang-bank" role="group" aria-label="DE · IT · EN">
-              <button type="button" class="lang-btn" data-lang="de" lang="de" aria-label="Deutsch">DE</button>
-              <button type="button" class="lang-btn" data-lang="it" lang="it" aria-label="Italiano">IT</button>
-              <button type="button" class="lang-btn" data-lang="en" lang="en" aria-label="English">EN</button>
-            </div>
-
-            <div class="transport-bank">
-              <button type="button" id="rpm-toggle-btn" title="33 / 45 RPM">
-                <span id="rpm-label">33</span>
-                <span class="rpm-unit">RPM</span>
-              </button>
-              <button type="button" class="transport-btn" id="play-toggle-btn">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path class="pause-icon" d="M6 5h4v14H6zm8 0h4v14h-4z" />
-                  <path class="play-icon" d="M7 4 20 12 7 20z" />
-                </svg>
-              </button>
-              <button type="button" class="transport-btn" id="sound-toggle-btn" aria-pressed="false">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M2 9h4l6-5v16l-6-5H2z" />
-                  <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                    <path class="sound-wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9.2 9.2 0 0 1 0 13" />
-                    <path class="sound-off" d="m16 9 6 6m0-6-6 6" />
-                  </g>
-                </svg>
-              </button>
-            </div>
+          <div class="lang-bank" role="group" aria-label="DE · IT · EN">
+            <button type="button" class="lang-btn" data-lang="de" lang="de" aria-label="Deutsch">DE</button>
+            <button type="button" class="lang-btn" data-lang="it" lang="it" aria-label="Italiano">IT</button>
+            <button type="button" class="lang-btn" data-lang="en" lang="en" aria-label="English">EN</button>
           </div>
         </div>
       </header>
 
-      <!-- Main Non-Scrolling Turntable Plinth Stage -->
       <main class="turntable-stage">
-        <!-- Subtle machined corner chassis screws -->
-        <span class="plinth-screw screw-tl" aria-hidden="true"></span>
-        <span class="plinth-screw screw-tr" aria-hidden="true"></span>
-        <span class="plinth-screw screw-bl" aria-hidden="true"></span>
-        <span class="plinth-screw screw-br" aria-hidden="true"></span>
+        <div class="stage-notes">
+          <p class="stage-hint" id="hint-keys" aria-hidden="true"></p>
+          <p class="song-credit" id="song-credit"></p>
+        </div>
 
-        <!-- Engraved Plinth Telemetry: Bottom Left (Desktop) -->
-        <aside class="plinth-readout readout-left">
-          <div class="vu-meter" id="vu-meter" aria-hidden="true">
-            <span class="vu-bar"></span>
-            <span class="vu-bar"></span>
-            <span class="vu-bar"></span>
-            <span class="vu-bar"></span>
-            <span class="vu-bar"></span>
-            <span class="vu-bar"></span>
-            <span class="vu-bar"></span>
-          </div>
-          <div class="readout-lines">
-            <span class="readout-kicker" id="choreo-readout" aria-hidden="true">01 · ÖFFNUNG</span>
-            <span class="song-credit" id="song-credit"></span>
-          </div>
-        </aside>
+        <!-- The wooden body of the record player, with a control in each corner beside the tonearm -->
+        <div class="turntable">
+          <div class="turntable-assembly">
+            <canvas class="mosaic-ring" aria-hidden="true"></canvas>
+            <svg
+              id="turntable-svg"
+              class="turntable-svg"
+              viewBox="-600 -600 1200 1200"
+              role="group"
+              aria-label="A mosaic river flows around a spinning record and moves with the music"
+            >
+              <defs>
+                <!-- Warm brushed champagne-brass platter rim -->
+                <linearGradient id="bezel-metal" x1="12%" y1="8%" x2="88%" y2="92%">
+                  <stop offset="0%" stop-color="#FFE4A8" />
+                  <stop offset="34%" stop-color="#E4A955" />
+                  <stop offset="64%" stop-color="#FFEAB8" />
+                  <stop offset="100%" stop-color="#C27E35" />
+                </linearGradient>
 
-        <!-- Engraved Plinth Telemetry: Bottom Right (Desktop) -->
-        <aside class="plinth-readout readout-right" aria-hidden="true">
-          <div class="readout-lines readout-align-right">
-            <span class="readout-kicker" id="hint-keys">Platte scratchen · Tasten 1–5 · Leertaste</span>
-            <span class="readout-value" id="plinth-region">BOZEN · SÜDTIROL</span>
-          </div>
-        </aside>
+                <!-- Deep rich sunlit plum-burgundy colored audiophile vinyl -->
+                <radialGradient id="vinyl-surface" cx="42%" cy="34%" r="72%">
+                  <stop offset="0%" stop-color="#531D30" />
+                  <stop offset="48%" stop-color="#331120" />
+                  <stop offset="100%" stop-color="#1E0914" />
+                </radialGradient>
 
-        <!-- Centered Turntable + Mosaic River + Content Disc -->
-        <div class="turntable-assembly">
-          <canvas class="mosaic-ring" aria-hidden="true"></canvas>
-          <svg
-            id="turntable-svg"
-            class="turntable-svg"
-            viewBox="-600 -600 1200 1200"
-            role="group"
-            aria-label="A mosaic river flows around a spinning record and moves with the music"
-          >
-            <defs>
-              <!-- Warm brushed champagne-brass platter rim -->
-              <linearGradient id="bezel-metal" x1="12%" y1="8%" x2="88%" y2="92%">
-                <stop offset="0%" stop-color="#FFE4A8" />
-                <stop offset="34%" stop-color="#E4A955" />
-                <stop offset="64%" stop-color="#FFEAB8" />
-                <stop offset="100%" stop-color="#C27E35" />
-              </linearGradient>
+                <!-- Fixed warm sunset specular sheen across the colored vinyl -->
+                <linearGradient id="vinyl-specular" x1="10%" y1="6%" x2="90%" y2="94%">
+                  <stop offset="0%" stop-color="#FFD48A" stop-opacity="0.24" />
+                  <stop offset="28%" stop-color="#FF8860" stop-opacity="0.05" />
+                  <stop offset="50%" stop-color="#FF9B6B" stop-opacity="0" />
+                  <stop offset="72%" stop-color="#FF728A" stop-opacity="0.06" />
+                  <stop offset="100%" stop-color="#FFD07F" stop-opacity="0.18" />
+                </linearGradient>
 
-              <!-- Deep rich sunlit plum-burgundy colored audiophile vinyl -->
-              <radialGradient id="vinyl-surface" cx="42%" cy="34%" r="72%">
-                <stop offset="0%" stop-color="#531D30" />
-                <stop offset="48%" stop-color="#331120" />
-                <stop offset="100%" stop-color="#1E0914" />
-              </radialGradient>
+                <!-- Warm sunlit archival cream vinyl center label -->
+                <radialGradient id="label-paper" cx="44%" cy="32%" r="70%">
+                  <stop offset="0%" stop-color="#FFFDF7" />
+                  <stop offset="62%" stop-color="#FFF5E4" />
+                  <stop offset="100%" stop-color="#FDE3BE" />
+                </radialGradient>
 
-              <!-- Fixed warm sunset specular sheen across the colored vinyl -->
-              <linearGradient id="vinyl-specular" x1="10%" y1="6%" x2="90%" y2="94%">
-                <stop offset="0%" stop-color="#FFD48A" stop-opacity="0.24" />
-                <stop offset="28%" stop-color="#FF8860" stop-opacity="0.05" />
-                <stop offset="50%" stop-color="#FF9B6B" stop-opacity="0" />
-                <stop offset="72%" stop-color="#FF728A" stop-opacity="0.06" />
-                <stop offset="100%" stop-color="#FFD07F" stop-opacity="0.18" />
-              </linearGradient>
+                <!-- Warm brushed brass tonearm gradient -->
+                <linearGradient id="brass-arm" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#FFF0C4" />
+                  <stop offset="50%" stop-color="#D99B48" />
+                  <stop offset="100%" stop-color="#9B5E22" />
+                </linearGradient>
 
-              <!-- Warm sunlit archival cream vinyl center label -->
-              <radialGradient id="label-paper" cx="44%" cy="32%" r="70%">
-                <stop offset="0%" stop-color="#FFFDF7" />
-                <stop offset="62%" stop-color="#FFF5E4" />
-                <stop offset="100%" stop-color="#FDE3BE" />
-              </radialGradient>
+                <!-- Soft drop shadow of the tonearm -->
+                <filter id="arm-shadow" x="-25%" y="-25%" width="150%" height="150%">
+                  <feDropShadow dx="0" dy="5" stdDeviation="5.5" flood-color="#5E1D12" flood-opacity="0.28" />
+                </filter>
 
-              <!-- Warm brushed brass tonearm gradient -->
-              <linearGradient id="brass-arm" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#FFF0C4" />
-                <stop offset="50%" stop-color="#D99B48" />
-                <stop offset="100%" stop-color="#9B5E22" />
-              </linearGradient>
+                <radialGradient id="platter-shade">
+                  <stop offset="92%" stop-color="#130d20" stop-opacity="0.62" />
+                  <stop offset="100%" stop-color="#130d20" stop-opacity="0" />
+                </radialGradient>
 
-              <!-- Soft drop shadow of the tonearm -->
-              <filter id="arm-shadow" x="-25%" y="-25%" width="150%" height="150%">
-                <feDropShadow dx="0" dy="5" stdDeviation="5.5" flood-color="#5E1D12" flood-opacity="0.28" />
-              </filter>
+              </defs>
 
-              <radialGradient id="platter-shade">
-                <stop offset="92%" stop-color="#130d20" stop-opacity="0.62" />
-                <stop offset="100%" stop-color="#130d20" stop-opacity="0" />
-              </radialGradient>
+              <!-- Keep the river touchable through the SVG. -->
+              <circle class="river-surface" r="588" fill="transparent" />
 
-              <!-- Curved text arcs along inside rim of the center record label -->
-              <path id="label-arc-top" d="M -228,0 A 228,228 0 0,1 228,0" fill="none" />
-              <path id="label-arc-bottom" d="M -236,0 A 236,236 0 0,0 236,0" fill="none" />
-            </defs>
+              <!-- ===================================================
+                   TURNTABLE PLATTER (R = 0..390)
+                   =================================================== -->
+              <g class="platter-chassis">
+                <circle cy="4" r="418" fill="url(#platter-shade)" pointer-events="none" />
+                <circle cx="0" cy="0" r="392" fill="rgba(116, 36, 20, 0.24)" />
+                <circle cx="0" cy="0" r="388" fill="url(#bezel-metal)" stroke="rgba(130, 62, 22, 0.48)" stroke-width="1.8" />
+                <circle cx="0" cy="0" r="374" fill="#1F0A14" />
+              </g>
 
-            <!-- Keep the river touchable through the SVG. -->
-            <circle class="river-surface" r="588" fill="transparent" />
+              <!-- The dots on the rim show how the platter turns -->
+              <g id="strobe-dots-layer"></g>
 
-            <!-- ===================================================
-                 TURNTABLE PLATTER (R = 0..390)
-                 =================================================== -->
-            <g class="platter-chassis">
-              <circle cy="4" r="418" fill="url(#platter-shade)" pointer-events="none" />
-              <circle cx="0" cy="0" r="392" fill="rgba(116, 36, 20, 0.24)" />
-              <circle cx="0" cy="0" r="388" fill="url(#bezel-metal)" stroke="rgba(130, 62, 22, 0.48)" stroke-width="1.8" />
-              <circle cx="0" cy="0" r="374" fill="#1F0A14" />
-            </g>
+              <!-- Vinyl, with grooves that stay still -->
+              <circle cx="0" cy="0" r="372" fill="url(#vinyl-surface)" />
+              <g id="vinyl-grooves-layer"></g>
 
-            <!-- The dots on the rim show how the platter turns -->
-            <g id="strobe-dots-layer"></g>
-
-            <!-- Vinyl, with grooves and glints that stay still like light on a real record -->
-            <circle cx="0" cy="0" r="372" fill="url(#vinyl-surface)" />
-            <g id="vinyl-grooves-layer"></g>
-
-            <!-- Fixed overhead studio sheen on vinyl ring -->
-            <path
-              d="M 0 -372 A 372 372 0 1 0 0 372 A 372 372 0 1 0 0 -372 Z M 0 -256 A 256 256 0 1 1 0 256 A 256 256 0 1 1 0 -256 Z"
-              fill="url(#vinyl-specular)"
-              fill-rule="evenodd"
-              pointer-events="none"
-            />
-
-            <g class="record-label">
-              <!-- Inner rim lip & sunlit archival center record label (R = 256) -->
-              <circle cx="0" cy="0" r="260" fill="none" stroke="rgba(28, 7, 15, 0.76)" stroke-width="5.5" pointer-events="none" />
-              <circle cx="0" cy="0" r="256" fill="url(#label-paper)" stroke="var(--track-accent, #ff5d3a)" stroke-width="2.8" />
-              <circle
-                id="label-accent-ring"
-                cx="0"
-                cy="0"
-                r="246"
-                fill="none"
-                stroke="#E69A32"
-                stroke-width="1.2"
-                stroke-opacity="0.65"
+              <!-- Fixed overhead studio sheen on vinyl ring -->
+              <path
+                d="M 0 -372 A 372 372 0 1 0 0 372 A 372 372 0 1 0 0 -372 Z M 0 -256 A 256 256 0 1 1 0 256 A 256 256 0 1 1 0 -256 Z"
+                fill="url(#vinyl-specular)"
+                fill-rule="evenodd"
+                pointer-events="none"
               />
 
-              <!-- Authentic Archival Record Label Curved Micro-Typography -->
-              <text class="label-arc-text" pointer-events="none">
-                <textPath id="arc-text-top" href="#label-arc-top" startOffset="50%" text-anchor="middle">
-                  RÍO ABIERTO · KATRIN UNTERHOFER · BOZEN · SÜDTIROL
-                </textPath>
-              </text>
-              <text class="label-arc-text label-arc-bottom" pointer-events="none">
-                <textPath id="arc-text-bottom" href="#label-arc-bottom" startOffset="50%" text-anchor="middle">
-                  BEWEGUNG · MUSIK · ATEM · PRÄSENZ · LEBENSFREUDE
-                </textPath>
-              </text>
-            </g>
+              <!-- Paper label -->
+              <circle cx="0" cy="0" r="260" fill="none" stroke="rgba(28, 7, 15, 0.76)" stroke-width="5.5" pointer-events="none" />
+              <circle cx="0" cy="0" r="256" fill="url(#label-paper)" stroke="var(--track-accent, #ff5d3a)" stroke-width="2.8" />
 
-            <!-- Sculptural SVG Brass Tonearm (Threads cleanly through open corridor at 339° onto the vinyl!) -->
-            <g class="svg-tonearm-rig" transform="translate(612, -264)" pointer-events="none">
-              <circle cx="0" cy="0" r="46" fill="url(#brass-arm)" stroke="rgba(116, 48, 18, 0.42)" stroke-width="2" filter="url(#arm-shadow)" />
-              <circle cx="0" cy="0" r="24" fill="#321219" stroke="rgba(255, 224, 174, 0.35)" stroke-width="1.5" />
-              <g id="tonearm-arm" class="svg-tonearm-arm">
-                <!-- Counterweight behind pivot -->
-                <rect x="18" y="-19" width="26" height="19" rx="4" transform="rotate(-32)" fill="url(#brass-arm)" stroke="rgba(96, 38, 16, 0.45)" stroke-width="1.2" />
-                <!-- Slender brass tonearm tube reaching to vinyl groove at (-254, 152) -->
-                <line x1="12" y1="-8" x2="-248" y2="148" stroke="url(#brass-arm)" stroke-width="6.5" stroke-linecap="round" filter="url(#arm-shadow)" />
-                <line x1="12" y1="-8" x2="-248" y2="148" stroke="rgba(255, 248, 226, 0.55)" stroke-width="1.6" stroke-linecap="round" />
-                <!-- Mahogany headshell + glowing track stylus LED -->
-                <g transform="translate(-254, 152) rotate(56)">
-                  <rect x="-10" y="-6" width="20" height="38" rx="5" fill="#35131B" stroke="rgba(255, 212, 152, 0.38)" stroke-width="1.4" filter="url(#arm-shadow)" />
-                  <circle cx="0" cy="24" r="3.4" fill="var(--track-accent, #ff5d3a)" />
+              <!-- Words on the record and on the river -->
+              <g id="ring-text"></g>
+
+              <!-- Brass tonearm. It hangs from the corner of the player and points down before it is turned. -->
+              <g transform="translate(536, -536)" pointer-events="none">
+                <circle cy="4" r="70" fill="#2c0d10" fill-opacity="0.35" />
+                <circle r="66" fill="url(#brass-arm)" stroke="rgba(84, 34, 12, 0.6)" stroke-width="2" />
+                <circle r="47" fill="#2f1018" stroke="rgba(255, 224, 174, 0.45)" stroke-width="2" />
+                <g id="tonearm-arm" class="svg-tonearm-arm">
+                  <g filter="url(#arm-shadow)">
+                    <rect x="-19" y="-64" width="38" height="42" rx="8" fill="url(#brass-arm)" stroke="rgba(84, 34, 12, 0.6)" stroke-width="1.5" />
+                    <line y1="-24" y2="436" stroke="#c98a3c" stroke-width="14" stroke-linecap="round" />
+                    <line x1="-2.5" y1="-24" x2="-2.5" y2="436" stroke="#ffeec4" stroke-width="4" stroke-linecap="round" />
+                    <g transform="translate(0, 432) rotate(14)">
+                      <rect x="-15" y="-8" width="30" height="66" rx="8" fill="#35131b" stroke="#f0c98a" stroke-width="2" />
+                      <circle cy="40" r="5.5" fill="var(--track-accent, #ff5d3a)" />
+                    </g>
+                  </g>
+                  <circle r="21" fill="url(#brass-arm)" stroke="rgba(84, 34, 12, 0.6)" stroke-width="1.5" />
                 </g>
               </g>
-            </g>
+            </svg>
+            <p class="sr-only" id="ring-status" role="status"></p>
 
-            <!-- Words that lie on the river for a moment -->
-            <g id="ring-text"></g>
-          </svg>
-          <p class="sr-only" id="ring-status" role="status"></p>
+            <!-- The label of the record holds the title. The text stands beside the player. -->
+            <section class="center-disc" aria-live="polite">
+              <div class="disc-body" id="disc-content" role="tabpanel"></div>
+            </section>
+          </div>
 
-          <!-- Center Vinyl Label Interactive Content (stays upright & perfectly legible) -->
-          <section class="center-disc" aria-live="polite">
-            <div class="disc-top-stamp">
-              <span class="disc-side" id="disc-side">SEITE A</span>
-              <span class="spindle-pin" aria-hidden="true"></span>
-              <span class="disc-track-num" id="disc-track-num">01 / 05</span>
-            </div>
-
-            <div class="disc-body" id="disc-content" role="tabpanel">
-              <!-- Active track content rendered dynamically -->
-            </div>
-
-            <div class="disc-dots" id="disc-dots" aria-label="Track indicators">
-              <!-- Populated dynamically from TRACKS -->
-            </div>
-          </section>
+          <button type="button" class="deck-btn" id="rpm-toggle-btn" title="33 / 45 RPM">
+            <span id="rpm-label">33</span>
+            <span class="rpm-unit">RPM</span>
+          </button>
+          <button type="button" class="deck-btn" id="play-toggle-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="pause-icon" d="M6 5h4v14H6zm8 0h4v14h-4z" />
+              <path class="play-icon" d="M7 4 20 12 7 20z" />
+            </svg>
+          </button>
+          <button type="button" class="deck-btn" id="sound-toggle-btn" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 9h4l6-5v16l-6-5H2z" />
+              <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <path class="sound-wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9.2 9.2 0 0 1 0 13" />
+                <path class="sound-off" d="m16 9 6 6m0-6-6 6" />
+              </g>
+            </svg>
+          </button>
         </div>
       </main>
     </div>

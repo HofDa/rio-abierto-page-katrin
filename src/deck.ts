@@ -61,7 +61,6 @@ export class Deck {
   private changes = 0;
   private record?: Sides;
   private groove?: Sound;
-  private skip?: Sound;
   private stroke?: Stroke;
   /** Typical time between pointer events. A busy phone may only manage ten a second. */
   private interval = .025;
@@ -257,37 +256,16 @@ export class Deck {
     stroke.time = now;
   }
 
-  /** Play the same short groove a few times, the way a stuck record does. */
-  stutter(position: number, length: number, times: number, at: number) {
-    if (!this.ctx || !this.out || !this.record) return;
-    const source = this.ctx.createBufferSource();
-    source.buffer = this.record.forward;
-    source.loop = true;
-    source.loopStart = position;
-    source.loopEnd = position + length;
-    const gain = this.ctx.createGain();
-    gain.gain.value = 0;
-    source.connect(gain).connect(this.out);
-    // Every jump back lands with a small dip, so that it knocks but does not crack.
-    for (let i = 0; i < times; i++) {
-      gain.gain.setTargetAtTime(.95, at + i * length, .004);
-      gain.gain.setTargetAtTime(0, at + (i + 1) * length - .03, .008);
-    }
-    source.start(at, position);
-    source.stop(at + times * length + .03);
-    this.skip = { source, gain };
-  }
-
   /** Lift the needle. */
   stop(fade = .006) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    for (const sound of [this.groove, this.skip, this.stroke]) {
+    for (const sound of [this.groove, this.stroke]) {
       if (!sound) continue;
       sound.gain.gain.cancelScheduledValues(now);
       sound.gain.gain.setTargetAtTime(0, now, fade);
       sound.source.stop(now + fade * 6);
     }
-    this.groove = this.skip = this.stroke = undefined;
+    this.groove = this.stroke = undefined;
   }
 }

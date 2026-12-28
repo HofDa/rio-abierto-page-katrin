@@ -1,5 +1,6 @@
 import type { ChoreographyId } from './data/content';
 import { FEELINGS, feltAfter } from './feelings.ts';
+import { PICTURES, type Spot } from './pictures.ts';
 
 /** All coordinates share the turntable SVG's 1200-unit viewBox. Angles are in turns. */
 const TAU = 2 * Math.PI;
@@ -8,6 +9,7 @@ const OUTER = 588;
 const ROWS = [INNER, 406, 422, 438, 453, 467, 480, 492, 505, 519, 534, 551, 566, 577, OUTER];
 const RIM = 406;
 const BANK = 577;
+const MIDDLE = (INNER + OUTER) / 2;
 const COLUMNS = 180;
 const RIPPLE_BEATS = 2.25;
 const DROP_BEATS = 7;
@@ -120,6 +122,31 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 const wrap = (turn: number) => turn - Math.round(turn);
 const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 
+/** Bend straight courses into circles around the middle of a picture, less and less towards its border. */
+function lay(turn: number, radius: number) {
+  const { feeling, along, across } = findSpot(radius * Math.cos(turn * TAU), radius * Math.sin(turn * TAU));
+  const size = Math.max(Math.abs(along), Math.abs(across)) / (MIDDLE - INNER);
+  if (PICTURES[feeling].round && size > 0 && size < 1) {
+    const pull = 1 + (size * (MIDDLE - INNER) / Math.hypot(along, across) - 1) * (1 - size ** 4);
+    turn = FEELINGS[feeling].turn + along * pull / MIDDLE / TAU;
+    radius = MIDDLE + across * pull;
+  }
+  return { x: radius * Math.cos(turn * TAU), y: radius * Math.sin(turn * TAU) };
+}
+
+/** Which picture a place on the ring belongs to, and where it lies in there. */
+function findSpot(x: number, y: number): Spot {
+  const from = FEELINGS.map(({ turn }) => wrap(Math.atan2(y, x) / TAU - turn));
+  const feeling = from.reduce((best, away, i) => Math.abs(away) < Math.abs(from[best]) ? i : best, 0);
+  const middle = FEELINGS[feeling].turn * TAU;
+  const dx = x - MIDDLE * Math.cos(middle), dy = y - MIDDLE * Math.sin(middle);
+  return {
+    feeling, x: dx, y: dy, along: from[feeling] * TAU * MIDDLE, across: Math.hypot(x, y) - MIDDLE,
+    distance: Math.hypot(dx, dy), angle: Math.atan2(dy, dx),
+    edge: from[feeling] > .5 / FEELINGS.length - .8 / COLUMNS,
+  };
+}
+
 function makeRandom(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -137,6 +164,7 @@ function makeRamp(colors: string[]): Float32Array {
   }
   return ramp;
 }
+const EDGE = GOLD.map(rgb);
 const RAMPS = Object.fromEntries(Object.entries(MOODS).map(([id, m]) => [id, makeRamp(m.colors)]));
 const FELT = FEELINGS.map(f => makeRamp(f.colors));
 
@@ -164,7 +192,7 @@ interface Vertex {
   dx: number;
   dy: number;
   light: number;
-  /** 0 while the piece is stuck in the rigid pattern, 1 once it flows. */
+  /** 0 while the piece lies in one of the pictures, 1 once it flows. */
   loose: number;
 }
 
@@ -180,8 +208,6 @@ interface Tile {
   tone: number;
   glint: number;
   gold?: number[];
-  /** Shade within the mechanical zigzag of the stuck record. */
-  pattern: number;
 }
 
 interface Wave { x: number; y: number; beat: number; strength: number }
@@ -214,9 +240,13 @@ export class River {
   private readonly vertices: Vertex[] = [];
   private readonly owner: Uint16Array;
   private readonly rest: Float32Array;
-  /** The same pieces laid out in a rigid grid, as if the record were stuck. */
-  private readonly rigid: Float32Array;
-  private rigidity: 'stuck' | 'loosening' | 'free' = 'free';
+  /** The same pieces laid in straight courses, for the pictures of the feelings. */
+  private readonly laid: Float32Array;
+  private readonly spots: Spot[];
+  private scene: 'pictures' | 'loosening' | 'river' = 'river';
+  /** The picture under the visitor's hand, and how much every picture stands out. */
+  private chosen = -1;
+  private readonly presence = FEELINGS.map(() => .7);
   private freed = { x: 0, y: 0, beat: 0 };
   /** First piece in each cell of the bed, and the light that notes shed on every piece. */
   private readonly cells: number[] = [];
@@ -230,6 +260,8 @@ export class River {
   private readonly lampDistance: Float32Array;
   private flash?: number;
   private feeling?: { index: number; beat: number };
+  /** The river that breaks out of a picture has its colours from the first moment. */
+  private sudden = false;
   private beat = 0;
   private spin?: number;
   private travelled = 0;
@@ -255,7 +287,7 @@ export class River {
       }
     });
 
-    const owner: number[] = [], rest: number[] = [], bevel: number[] = [], rigid: number[] = [];
+    const owner: number[] = [], rest: number[] = [], bevel: number[] = [], laid: number[] = [];
     const between = (a: number, b: number, t: number) => {
       if (t === 0 || t === 1) return t ? b : a;
       const v = this.vertices[a], w = this.vertices[b];
@@ -275,11 +307,10 @@ export class River {
         const a = row * COLUMNS + col, b = row * COLUMNS + next;
         const c = b + COLUMNS, d = a + COLUMNS;
         this.cells.push(this.tiles.length);
-        // In the rigid grid the pieces of one cell close up into a single straight block.
+        // In a picture the pieces of one cell close up into a single straight block.
         const square = [[row, col], [row, col + 1], [row + 1, col + 1], [row + 1, col]].map(([j, i]) =>
-          ({ x: ROWS[j] * Math.cos(i / COLUMNS * TAU), y: ROWS[j] * Math.sin(i / COLUMNS * TAU) }));
+          lay(i / COLUMNS, ROWS[j]));
         trim(square).forEach(([dx, dy], i) => { square[i].x += dx; square[i].y += dy; });
-        const pattern = (row + Math.abs(col % 12 - 6)) % 5 / 4;
         type Corner = [vertex: number, along: number, over: number];
         const cut = (...points: Corner[]) => {
           const corners = points.map(([p]) => this.vertices[p]);
@@ -289,7 +320,7 @@ export class River {
             radius: Math.hypot(mean(corners.map(v => v.x)), mean(corners.map(v => v.y))),
             first: owner.length, count: points.length,
             tint: (random() - .5) * .15, tone: (border ? .88 : .86) + .26 * random(), glint: random(),
-            gold: gilded ? rgb(GOLD[Math.floor(random() * GOLD.length)]) : undefined, pattern,
+            gold: gilded ? rgb(GOLD[Math.floor(random() * GOLD.length)]) : undefined,
           });
           // Trim the enamel once. The dark bed that stays visible forms the grout.
           trim(corners).forEach(([dx, dy], i) => {
@@ -297,7 +328,7 @@ export class River {
             owner.push(vertex);
             rest.push(dx, dy);
             const weights = [(1 - s) * (1 - t), s * (1 - t), s * t, (1 - s) * t];
-            rigid.push(weights.reduce((sum, w, k) => sum + w * square[k].x, 0),
+            laid.push(weights.reduce((sum, w, k) => sum + w * square[k].x, 0),
               weights.reduce((sum, w, k) => sum + w * square[k].y, 0));
             // Light falls from the upper left across each slightly rounded piece.
             bevel.push(1 + .1 * (dx * .5 + dy * .86) / (Math.hypot(dx, dy) || 1));
@@ -324,7 +355,11 @@ export class River {
     this.glow = new Float32Array(this.tiles.length);
     this.owner = Uint16Array.from(owner);
     this.rest = Float32Array.from(rest);
-    this.rigid = Float32Array.from(rigid);
+    this.laid = Float32Array.from(laid);
+    this.spots = this.tiles.map(({ first, count }) => {
+      const own = laid.slice(first * 2, (first + count) * 2);
+      return findSpot(mean(own.filter((_, i) => i % 2 === 0)), mean(own.filter((_, i) => i % 2)));
+    });
     this.lampDistance = Float32Array.from(this.tiles, ({ turn, first, count }) => {
       const angle = Math.round(turn * PLACES) / PLACES * TAU;
       const corners = owner.slice(first, first + count).map(v => this.vertices[v]);
@@ -362,16 +397,21 @@ export class River {
     this.drop(Math.atan2(y, x) / TAU, lane(Math.hypot(x, y)), strength * .7);
   }
 
-  /** Lock the water into a rigid pattern that jerks along with a stuck record. */
-  stick() {
-    this.rigidity = 'stuck';
+  /** Before the river flows, its pieces show one picture for each feeling. */
+  depict() {
+    this.scene = 'pictures';
     for (const v of this.vertices) v.loose = 0;
+  }
+
+  /** A hand is over one of the pictures, or over none. */
+  lean(feeling: number) {
+    this.chosen = feeling;
   }
 
   /** A touch sets the pieces free. They come loose in a wave that starts there. */
   loosen(x: number, y: number) {
-    if (this.rigidity !== 'stuck') return;
-    this.rigidity = 'loosening';
+    if (this.scene !== 'pictures') return;
+    this.scene = 'loosening';
     this.freed = { x, y, beat: this.beat };
   }
 
@@ -394,14 +434,17 @@ export class River {
 
   feel(index: number) {
     this.feeling = { index, beat: this.beat };
+    this.sudden = this.scene !== 'river';
   }
 
   update({ beat, spin, mood, breath, accent, pointer, rest, still }: WaterFrame) {
     const elapsed = Math.max(0, beat - this.beat);
     this.beat = beat;
-    this.settle(mood, still ? 1 : 1 - Math.exp(-elapsed * 1.15), still);
+    this.settle(mood, still || this.sudden ? 1 : 1 - Math.exp(-elapsed * 1.15), still);
+    this.sudden = false;
     this.kindle(still ? 1 : 1 - Math.exp(-elapsed * 1.6));
-    if (this.rigidity === 'loosening') this.release(still);
+    if (this.scene === 'loosening') this.release(still);
+    if (this.scene !== 'river') this.attend(still ? 1 : 1 - Math.exp(-elapsed * 3.4), still);
     this.travelled += (spin - (this.spin ?? spin)) * this.mood.speed;
     this.spin = spin;
     this.waves = this.waves.filter(w => beat - w.beat < RIPPLE_BEATS);
@@ -417,21 +460,36 @@ export class River {
       this.corners[i * 2] = v.x + v.dx + this.rest[i * 2];
       this.corners[i * 2 + 1] = v.y + v.dy + this.rest[i * 2 + 1];
     }
-    if (this.rigidity !== 'free') this.hold(spin);
+    if (this.scene !== 'river') this.hold();
   }
 
-  /** Pull every corner back to its place in the rigid grid, as far as it is still stuck. */
-  private hold(spin: number) {
-    // The whole pattern is dragged along a little, and jumps back with the needle.
-    const angle = spin * TAU * .3, cos = Math.cos(angle), sin = Math.sin(angle);
-    const { corners, rigid } = this;
-    for (let i = 0; i < this.owner.length; i++) {
-      const stuck = 1 - this.vertices[this.owner[i]].loose;
-      if (!stuck) continue;
-      const x = rigid[i * 2] * cos - rigid[i * 2 + 1] * sin, y = rigid[i * 2] * sin + rigid[i * 2 + 1] * cos;
-      corners[i * 2] += (x - corners[i * 2]) * stuck;
-      corners[i * 2 + 1] += (y - corners[i * 2 + 1]) * stuck;
-    }
+  /** The pictures call out one after the other, until a hand is over one of them. */
+  private attend(amount: number, still: boolean) {
+    FEELINGS.forEach(({ turn }, i) => {
+      let goal = this.chosen === i ? 1 : .12;
+      if (this.chosen < 0) {
+        const wait = this.beat / 14 - turn;
+        goal = still ? .75 : .5 + .5 * smooth(clamp(1 - Math.abs(wait - Math.round(wait)) * 6));
+      }
+      this.presence[i] += (goal - this.presence[i]) * amount;
+    });
+  }
+
+  /** Keep every piece in its picture, as far as it has not come loose yet. */
+  private hold() {
+    const { corners, laid } = this;
+    this.tiles.forEach(({ first, count, across }, index) => {
+      const { feeling, x, y, distance } = this.spots[index];
+      // The picture under the hand ripples as if it could not wait to flow.
+      const push = Math.sin(Math.PI * across) * 5 * this.presence[feeling] ** 2
+        * Math.sin(distance / 19 - this.beat * 2.4) / Math.max(distance, 20);
+      for (let i = first; i < first + count; i++) {
+        const stuck = 1 - this.vertices[this.owner[i]].loose;
+        if (!stuck) continue;
+        corners[i * 2] += (laid[i * 2] + x * push - corners[i * 2]) * stuck;
+        corners[i * 2 + 1] += (laid[i * 2 + 1] + y * push - corners[i * 2 + 1]) * stuck;
+      }
+    });
   }
 
   private release(still: boolean) {
@@ -442,7 +500,7 @@ export class River {
       v.loose = still ? 1 : smooth(clamp((front - Math.hypot(v.x - x, v.y - y)) / 250));
       if (v.loose < 1) stuck = true;
     }
-    if (!stuck) this.rigidity = 'free';
+    if (!stuck) this.scene = 'river';
   }
 
   /** Lit places glow. As soon as there is one, the others start to shimmer and invite a hand. */
@@ -656,23 +714,26 @@ export class River {
       colors[index * 3] = r * level + gleam;
       colors[index * 3 + 1] = g * level + gleam;
       colors[index * 3 + 2] = b * level + gleam * .8;
-      if (this.rigidity !== 'free') this.dull(tile, index);
+      if (this.scene !== 'river') this.paint(tile, index);
     });
   }
 
-  /** Flat, faded blocks as long as a piece is stuck, and a bright edge as it comes loose. */
-  private dull(tile: Tile, index: number) {
+  /** The piece's part in its picture, and a bright edge as it comes loose. */
+  private paint(tile: Tile, index: number) {
+    if (tile.across === 0 || tile.across === 1) return;
     let loose = 0;
     for (let i = 0; i < tile.count; i++) loose += this.vertices[this.owner[tile.first + i]].loose;
     loose /= tile.count;
     if (loose === 1) return;
-    const { ramp, colors } = this;
-    const at = Math.round((.06 + .62 * tile.pattern) * (SHADES - 1)) * 3;
+    const spot = this.spots[index], presence = this.presence[spot.feeling];
+    const ramp = FELT[spot.feeling], { colors } = this;
+    const at = Math.round(clamp(PICTURES[spot.feeling].shade(spot, this.beat) + tile.tint * .4) * (SHADES - 1)) * 3;
+    const level = tile.tone * (.72 + .38 * presence);
+    const line = EDGE[Math.floor(tile.glint * EDGE.length)];
     const shine = 1 + 2.6 * loose * (1 - loose);
-    const grey = .3 * ramp[at] + .59 * ramp[at + 1] + .11 * ramp[at + 2];
     for (let c = 0; c < 3; c++) {
-      const flat = (grey + (ramp[at + c] - grey) * .5) * .8 + 6;
-      colors[index * 3 + c] = (flat + (colors[index * 3 + c] - flat) * loose) * shine;
+      const shade = spot.edge ? line[c] * tile.tone : ramp[at + c] * level;
+      colors[index * 3 + c] = (shade + (colors[index * 3 + c] - shade) * loose) * shine;
     }
   }
 }

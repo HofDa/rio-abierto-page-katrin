@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { FEELINGS } from '../src/feelings.ts';
 import { River } from '../src/river.ts';
 
 const MOODS = ['apertura', 'corrente', 'raccolta', 'pulsazione', 'incontro'];
@@ -71,9 +72,44 @@ test('notes drift downstream and fade', () => {
   assert.equal(brightest(8).weight, 0);
 });
 
-test('a stuck record holds the pieces in a rigid grid until a touch sets them free', () => {
+const inPicture = (tile, turn, reach = .08) => {
+  const away = tile.turn - turn;
+  return Math.abs(away - Math.round(away)) < reach && tile.across > 0 && tile.across < 1;
+};
+const colours = (river, turn) => river.tiles.flatMap((tile, i) => inPicture(tile, turn) ? [...river.colors.slice(i * 3, i * 3 + 3)] : []);
+const mean = values => values.reduce((a, b) => a + b) / values.length;
+
+test('five different pictures wait on the ring and move', () => {
+  const river = new River();
+  river.depict();
+  river.update(frame());
+  const looks = FEELINGS.map(({ turn }) => [0, 1, 2].map(c => mean(colours(river, turn).filter((_, i) => i % 3 === c))));
+  looks.forEach((a, i) => looks.slice(i + 1).forEach(b => assert.ok(Math.hypot(...a.map((v, c) => v - b[c])) > 14)));
+  const before = FEELINGS.map(({ turn }) => colours(river, turn));
+  for (let beat = 0; beat < 40; beat += .2) {
+    river.update(frame({ beat }));
+    for (let i = 0; i < river.corners.length; i += 2) {
+      const radius = Math.hypot(river.corners[i], river.corners[i + 1]);
+      assert.ok(radius > 394 && radius < 589, 'a piece leaves the ring at ' + radius);
+    }
+  }
+  FEELINGS.forEach(({ turn }, i) => assert.ok(difference(colours(river, turn), before[i]) > 3, 'picture ' + i + ' stands still'));
+});
+
+test('the picture under the hand stands out from the others', () => {
+  const river = new River();
+  river.depict();
+  river.lean(2);
+  for (let beat = 0; beat < 5; beat += .1) river.update(frame({ beat }));
+  const chosen = colours(river, FEELINGS[2].turn);
+  river.lean(4);
+  for (let beat = 5; beat < 10; beat += .1) river.update(frame({ beat }));
+  assert.ok(mean(chosen) > mean(colours(river, FEELINGS[2].turn)) * 1.15);
+});
+
+test('the pictures come loose from the place that was touched until the whole ring is a river', () => {
   const river = new River(), free = new River();
-  river.stick();
+  river.depict();
   river.update(frame());
   free.update(frame());
   const strayed = () => {
@@ -93,10 +129,26 @@ test('a stuck record holds the pieces in a rigid grid until a touch sets them fr
   river.loosen(492, 0);
   for (const r of [river, free]) r.update(frame({ beat: 31.9, spin: .05 }));
   assert.ok(strayed().near < 1e-3, 'free where it was touched');
-  assert.ok(strayed().far > 15, 'still stuck on the other side');
+  assert.ok(strayed().far > 15, 'still a picture on the other side');
   for (const r of [river, free]) r.update(frame({ beat: 35, spin: .1 }));
   assert.deepEqual(river.corners, free.corners);
   assert.deepEqual(river.colors, free.colors);
+});
+
+test('a chosen feeling flows out of its picture in its own colours', () => {
+  FEELINGS.forEach(({ turn }, index) => {
+    const river = new River(), plain = new River();
+    for (const r of [river, plain]) {
+      r.depict();
+      r.update(frame());
+    }
+    river.feel(index);
+    for (const r of [river, plain]) {
+      r.loosen(492 * Math.cos(turn * 2 * Math.PI), 492 * Math.sin(turn * 2 * Math.PI));
+      for (let beat = .1; beat < 1.3; beat += .1) r.update(frame({ beat }));
+    }
+    assert.ok(difference(colours(river, turn), colours(plain, turn)) > 12, 'feeling ' + index);
+  });
 });
 
 test('a feeling colours the water at once and drifts off again', () => {

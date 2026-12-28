@@ -48,7 +48,6 @@ export class SynchronizedGrooveEngine {
   private previousBeats = 0;
   /** The visitor is listening, but the record has not begun yet. */
   private waiting = true;
-  private freedAt = -Infinity;
 
   private pulses = { kick: 0, accent: 0, melody: 0 };
   private lastSample = this.anchorTime;
@@ -80,17 +79,11 @@ export class SynchronizedGrooveEngine {
     return this.positionAt(this.now());
   }
 
-  /** Continue from this position, first skipping over a stuck groove if the record was just freed. */
-  private cueFrom(position: number, skipping = false) {
+  /** Continue from this position. */
+  private cueFrom(position: number) {
     this.anchorTime = this.now() + .035;
     this.deck.stop();
     if (this.isSoundActive() && this.playing && this.needle === null) {
-      if (skipping) {
-        const { beats } = this.cut.score;
-        const groove = (beats[2] - beats[1]) / 2;
-        this.deck.stutter(beats[1], groove, 3, this.anchorTime);
-        position -= 3 * groove * this.rate;
-      }
       this.deck.play(this.cut, position, this.rate, this.anchorTime);
       this.waiting = !this.deck.ready;
     }
@@ -102,8 +95,8 @@ export class SynchronizedGrooveEngine {
   /** Play the record from its beginning. The water keeps the beat it had. */
   private begin() {
     this.previousBeats += this.cut.beatAt(this.position());
-    this.cueFrom(0, performance.now() - this.freedAt < 1500);
-    this.previousBeats -= this.cut.beatAt(this.anchorPosition);
+    this.cueFrom(0);
+    this.previousBeats -= this.cut.beatAt(0);
   }
 
   isSoundActive(): boolean {
@@ -149,11 +142,6 @@ export class SynchronizedGrooveEngine {
   /** Phones only start audio when the finger lifts, so try again after every gesture. */
   wake() {
     if (this.soundOn && this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => undefined);
-  }
-
-  /** The stuck record has just been set free. It skips a few more times before the music begins. */
-  free() {
-    this.freedAt = performance.now();
   }
 
   /** Fetch the current record ahead of the first gesture, and the others behind it. */

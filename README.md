@@ -7,7 +7,7 @@ Created in [T3 Code](https://t3.codes).
 ## Music
 
 Each page plays an excerpt of a recording that its musicians have released for everybody to use. The page
-names them at the bottom left. All of them are cut to length, looped and evened out in loudness.
+names them at the bottom. All of them are cut to length, looped and evened out in loudness.
 
 | Page | Style | Recording | Licence |
 | --- | --- | --- | --- |

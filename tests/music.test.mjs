@@ -155,7 +155,7 @@ function audibleEngine(t) {
     },
     deck: {
       ready: true, load: async () => true, fetchAll() {}, move() {}, brake() {}, setRate(rate) { this.rate = rate; },
-      stop() { needle.push(['stop']); }, stutter: (...a) => needle.push(['stutter', ...a]),
+      stop() { needle.push(['stop']); },
       play(cut, position, rate, at) { this.rate = rate; needle.push(['play', position, rate, at]); },
     },
   });
@@ -218,22 +218,4 @@ test('a feeling bends the speed and the music finds its way back', t => {
   advance(60000);
   near(speed(), 1);
   assert.equal(engine.deck.rate, 1);
-});
-
-test('a freed record skips three times before the music begins', t => {
-  const { engine, needle, advance } = audibleEngine(t);
-  Object.assign(engine, { waiting: true, audioClock: false });
-  const { beats } = RECORDS.home.score;
-  const groove = (beats[2] - beats[1]) / 2;
-  const before = advance(4000).beatFloat;
-  engine.free();
-  needle.length = 0;
-  engine.updateClock();
-  const [[, from, length, times, at]] = needle.filter(([what]) => what === 'stutter');
-  const [[, position, rate, start]] = needle.filter(([what]) => what === 'play');
-  assert.deepEqual([from, length, times, rate, start], [beats[1], groove, 3, 1, at]);
-  near(position, -3 * groove);
-  // The water never jumps, and the opening bar comes right after the last skip.
-  near(advance(0).beatFloat, before, .01);
-  near(advance(3 * groove * 1000 + 35).trackBeat, RECORDS.home.beatAt(0), .05);
 });

@@ -16,42 +16,36 @@ export interface SessionItem {
 
 export interface TrackContent {
   navLabel: string;
-  choreographyName: string;
-  eyebrow: string;
   heading: string;
-  subtitle?: string;
+  /** A line in larger type before the text. */
+  lead?: string;
   body: string;
-  tags?: string[];
-  quote?: string;
   items?: SessionItem[];
   ctaLabel?: string;
   ctaTarget?: TrackId;
-  locationLine?: string;
 }
 
 export interface UiStrings {
   htmlTitle: string;
-  regionLabel: string;
   mixerBrandSub: string;
-  sideLabel: string;
-  ringArcTop: string;
-  ringArcBottom: string;
   playLabel: string;
   pauseLabel: string;
   soundLabel: string;
-  rpmLabel: string;
   /** The recordings are cut to length, which their licences ask us to say. */
   excerpt: string;
   copyEmail: string;
   copiedEmail: string;
   writeEmail: string;
-  languagesSpoken: string;
-  channelPrefix: string;
   hintKeys: string;
   arrivalQuestion: string;
   /** Tired, restless, curious, happy and calm, in the order of FEELINGS. */
   arrivalWords: string[];
   arrivalReplies: string[];
+  arrivalInvitations: string[];
+  arrivalHint: string;
+  arrivalContext: string;
+  arrivalSkip: string;
+  arrivalAbout: string;
   circleClosed: string;
   stillness: string;
 }
@@ -73,9 +67,6 @@ export const CONTACT_INFO = {
   // A placeholder until Katrin has decided on an address.
   email: 'kontakt@katrin-unterhofer.it',
   instagram: 'unterhoferkatrin',
-  regionDe: 'Bozen · Südtirol',
-  regionIt: 'Bolzano · Alto Adige',
-  regionEn: 'Bolzano · South Tyrol',
 };
 
 export const TRACKS: TrackMeta[] = [
@@ -83,7 +74,7 @@ export const TRACKS: TrackMeta[] = [
     id: 'home',
     number: '01',
     choreography: 'apertura',
-    tonearmDeg: 1.5,
+    tonearmDeg: 23.7,
     accentHex: '#ff5d3a',
     glowHex: '#ff964f',
   },
@@ -91,7 +82,7 @@ export const TRACKS: TrackMeta[] = [
     id: 'method',
     number: '02',
     choreography: 'corrente',
-    tonearmDeg: -2.0,
+    tonearmDeg: 25.7,
     accentHex: '#f59f1d',
     glowHex: '#ffbe47',
   },
@@ -99,7 +90,7 @@ export const TRACKS: TrackMeta[] = [
     id: 'about',
     number: '03',
     choreography: 'raccolta',
-    tonearmDeg: -5.5,
+    tonearmDeg: 27.9,
     accentHex: '#e6426d',
     glowHex: '#ff8298',
   },
@@ -107,7 +98,7 @@ export const TRACKS: TrackMeta[] = [
     id: 'sessions',
     number: '04',
     choreography: 'pulsazione',
-    tonearmDeg: -9.0,
+    tonearmDeg: 30.7,
     accentHex: '#1fa37c',
     glowHex: '#f5b041',
   },
@@ -115,7 +106,7 @@ export const TRACKS: TrackMeta[] = [
     id: 'contact',
     number: '05',
     choreography: 'incontro',
-    tonearmDeg: -12.5,
+    tonearmDeg: 34.3,
     accentHex: '#f06c2e',
     glowHex: '#ff9e57',
   },
@@ -124,23 +115,16 @@ export const TRACKS: TrackMeta[] = [
 export const UI_STRINGS: Record<Lang, UiStrings> = {
   de: {
     htmlTitle: 'Katrin Unterhofer — Zertifizierte Rio Abierto Trainerin',
-    regionLabel: 'SÜDTIROL',
     mixerBrandSub: 'RÍO ABIERTO · SÜDTIROL',
-    sideLabel: 'SEITE A',
-    ringArcTop: 'RÍO ABIERTO · KATRIN UNTERHOFER · BOZEN · SÜDTIROL',
-    ringArcBottom: 'BEWEGUNG · MUSIK · ATEM · PRÄSENZ · LEBENSFREUDE',
     playLabel: 'Drehen',
     pauseLabel: 'Pause',
     soundLabel: 'Klang',
-    rpmLabel: 'RPM',
     excerpt: 'Ausschnitt',
     copyEmail: 'Kopieren',
     copiedEmail: 'Kopiert',
     writeEmail: 'E-Mail schreiben',
-    languagesSpoken: 'DE · IT · EN',
-    channelPrefix: 'CH',
-    hintKeys: 'Platte scratchen · Tasten 1–5 · Leertaste',
-    arrivalQuestion: 'Wie kommst du heute an?',
+    hintKeys: 'Dreh die Platte mit der Hand',
+    arrivalQuestion: 'Wie fühlst du dich heute?',
     arrivalWords: ['müde', 'unruhig', 'neugierig', 'froh', 'ruhig'],
     arrivalReplies: [
       'Dann ganz sanft.',
@@ -149,28 +133,32 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       'Dann lass es tanzen.',
       'Dann hören wir hin.',
     ],
+    arrivalInvitations: [
+      'Lass dich von der Musik tragen. Mehr braucht es gerade nicht.',
+      'Was in dir drängt, will sich bewegen. Gib ihm Musik und Raum.',
+      'Ein Kreis, Musik und neue Gesichter: Am schönsten entdeckst du es selbst.',
+      'Freude wird größer, wenn man sie teilt. Im Kreis ist Platz für deine.',
+      'Aus der Ruhe kommt die schönste Bewegung. Bring sie mit in den Kreis.',
+    ],
+    arrivalHint: 'Berühre dein Gefühl. Der Fluss antwortet dir.',
+    arrivalContext: 'Río Abierto mit Katrin Unterhofer. Jede Woche in Bozen.',
+    arrivalSkip: 'Erst umschauen',
+    arrivalAbout: 'Was ist Río Abierto?',
     circleClosed: 'Jede Stimme hat ihren Platz.',
     stillness: 'Stille · drei Atemzüge',
   },
   it: {
     htmlTitle: 'Katrin Unterhofer — Istruttrice Certificata Rio Abierto',
-    regionLabel: 'ALTO ADIGE',
     mixerBrandSub: 'RÍO ABIERTO · ALTO ADIGE',
-    sideLabel: 'LATO A',
-    ringArcTop: 'RÍO ABIERTO · KATRIN UNTERHOFER · BOLZANO · ALTO ADIGE',
-    ringArcBottom: 'MOVIMENTO · MUSICA · RESPIRO · PRESENZA · VITALITÀ',
     playLabel: 'Avvia',
     pauseLabel: 'Pausa',
     soundLabel: 'Suono',
-    rpmLabel: 'RPM',
     excerpt: 'estratto',
     copyEmail: 'Copia',
     copiedEmail: 'Copiata',
     writeEmail: 'Scrivi e-mail',
-    languagesSpoken: 'DE · IT · EN',
-    channelPrefix: 'CH',
-    hintKeys: 'Scratcha il disco · Tasti 1–5 · Spazio',
-    arrivalQuestion: 'Cosa porti con te oggi?',
+    hintKeys: 'Gira il disco con la mano',
+    arrivalQuestion: 'Cosa senti oggi?',
     arrivalWords: ['stanchezza', 'agitazione', 'curiosità', 'gioia', 'calma'],
     arrivalReplies: [
       'Allora piano piano.',
@@ -179,28 +167,32 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       'Allora falla ballare.',
       'Allora restiamo in ascolto.',
     ],
+    arrivalInvitations: [
+      'Lasciati portare dalla musica. Per ora non serve altro.',
+      'Quello che spinge dentro vuole muoversi. Dagli musica e spazio.',
+      'Un cerchio, musica e volti nuovi: il modo più bello per scoprirlo è venire.',
+      'La gioia cresce quando la si condivide. Nel cerchio c’è posto per la tua.',
+      'Dalla calma nasce il movimento più bello. Portala con te nel cerchio.',
+    ],
+    arrivalHint: 'Tocca quello che senti. Il fiume ti risponde.',
+    arrivalContext: 'Río Abierto con Katrin Unterhofer. Ogni settimana a Bolzano.',
+    arrivalSkip: 'Dai un’occhiata',
+    arrivalAbout: 'Cos’è Río Abierto?',
     circleClosed: 'Ogni voce ha il suo posto.',
     stillness: 'Silenzio · tre respiri',
   },
   en: {
     htmlTitle: 'Katrin Unterhofer — Certified Rio Abierto Trainer',
-    regionLabel: 'SOUTH TYROL',
     mixerBrandSub: 'RÍO ABIERTO · SOUTH TYROL',
-    sideLabel: 'SIDE A',
-    ringArcTop: 'RÍO ABIERTO · KATRIN UNTERHOFER · BOLZANO · SOUTH TYROL',
-    ringArcBottom: 'MOVEMENT · MUSIC · BREATH · PRESENCE · VITALITY',
     playLabel: 'Spin',
     pauseLabel: 'Pause',
     soundLabel: 'Sound',
-    rpmLabel: 'RPM',
     excerpt: 'excerpt',
     copyEmail: 'Copy',
     copiedEmail: 'Copied',
     writeEmail: 'Send Email',
-    languagesSpoken: 'DE · IT · EN',
-    channelPrefix: 'CH',
-    hintKeys: 'Scratch the record · Keys 1–5 · Space',
-    arrivalQuestion: 'How do you arrive today?',
+    hintKeys: 'Turn the record by hand',
+    arrivalQuestion: 'How do you feel today?',
     arrivalWords: ['tired', 'restless', 'curious', 'happy', 'calm'],
     arrivalReplies: [
       'Then we go gently.',
@@ -209,6 +201,17 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       'Then let it dance.',
       'Then we listen.',
     ],
+    arrivalInvitations: [
+      'Let the music carry you. Nothing more is needed right now.',
+      'Whatever is pushing inside you wants to move. Give it music and room.',
+      'A circle, music and new faces: the best way to find out is to come.',
+      'Joy grows when it is shared. There is room for yours in the circle.',
+      'The most beautiful movement begins in stillness. Bring yours to the circle.',
+    ],
+    arrivalHint: 'Touch your feeling. The river answers you.',
+    arrivalContext: 'Río Abierto with Katrin Unterhofer. Every week in Bolzano.',
+    arrivalSkip: 'Look around first',
+    arrivalAbout: 'What is Río Abierto?',
     circleClosed: 'Every voice has its place.',
     stillness: 'Stillness · three breaths',
   },
@@ -218,35 +221,25 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
   de: {
     home: {
       navLabel: 'Start',
-      choreographyName: 'Öffnung',
-      eyebrow: 'Zertifizierte Rio Abierto Trainerin',
       heading: 'Katrin Unterhofer',
-      body: 'Bewegung, Musik und bewusste Präsenz — ein lebendiger Raum im Kreis, um neue Kraft, Leichtigkeit und den eigenen Fluss zu spüren.',
-      locationLine: CONTACT_INFO.regionDe,
+      lead: 'Zertifizierte Rio Abierto Trainerin in Bozen',
+      body: 'Bewegung, Musik und bewusste Präsenz: ein lebendiger Raum im Kreis, um neue Kraft, Leichtigkeit und den eigenen Fluss zu spüren.',
       ctaLabel: 'Angebote entdecken',
       ctaTarget: 'sessions',
     },
     method: {
       navLabel: 'Methode',
-      choreographyName: 'Fluss',
-      eyebrow: 'Buenos Aires · Seit 1966',
       heading: 'Río Abierto',
-      subtitle: '„Offener Fluss“',
-      body: 'Ein psychokörperliches Bewegungssystem nach María Adela Palcos. Geleitete und freie Bewegung im Kreis, sorgfältig ausgewählte Musik, Atem, Stimme und Entspannung lösen Blockaden und wecken Lebensfreude.',
-      tags: ['Bewegung', 'Musik', 'Atem & Stimme', 'Entspannung'],
+      lead: '„Offener Fluss“',
+      body: 'Ein Bewegungssystem von María Adela Palcos, seit 1966 in Buenos Aires. Bewegung im Kreis, ausgewählte Musik, Atem, Stimme und Entspannung lösen Blockaden und wecken Lebensfreude.',
     },
     about: {
       navLabel: 'Katrin',
-      choreographyName: 'Einkehr',
-      eyebrow: 'Begleitung & Haltung',
       heading: 'Über mich',
       body: 'Als zertifizierte Rio-Abierto-Trainerin begleite ich Gruppen in Südtirol dabei, Verspannungen abzulegen, den eigenen Rhythmus neu zu entdecken und im Körper anzukommen.',
-      locationLine: CONTACT_INFO.regionDe,
     },
     sessions: {
       navLabel: 'Kurse',
-      choreographyName: 'Rhythmus',
-      eyebrow: 'Gruppe & Workshops',
       heading: 'Bewegung im Kreis',
       body: '',
       items: [
@@ -268,45 +261,32 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
     },
     contact: {
       navLabel: 'Kontakt',
-      choreographyName: 'Begegnung',
-      eyebrow: 'Anmeldung & Fragen',
       heading: 'In Kontakt kommen',
       body: 'Ob Schnupperstunde in Bozen, Retreat, Workshop oder Stunde: Ich freue mich über deine Nachricht.',
-      locationLine: CONTACT_INFO.regionDe,
     },
   },
   it: {
     home: {
       navLabel: 'Inizio',
-      choreographyName: 'Apertura',
-      eyebrow: 'Istruttrice Certificata Rio Abierto',
       heading: 'Katrin Unterhofer',
-      body: 'Movimento, musica e presenza consapevole — uno spazio vivo in cerchio per ritrovare energia, leggerezza e il proprio flusso naturale.',
-      locationLine: CONTACT_INFO.regionIt,
+      lead: 'Istruttrice certificata Rio Abierto a Bolzano',
+      body: 'Movimento, musica e presenza consapevole: uno spazio vivo in cerchio per ritrovare energia, leggerezza e il proprio flusso naturale.',
       ctaLabel: 'Scopri gli incontri',
       ctaTarget: 'sessions',
     },
     method: {
       navLabel: 'Metodo',
-      choreographyName: 'Corrente',
-      eyebrow: 'Buenos Aires · Dal 1966',
       heading: 'Río Abierto',
-      subtitle: '«Fiume Aperto»',
-      body: 'Un sistema psicocorporeo fondato da María Adela Palcos. Movimento guidato ed espressivo in cerchio, musica scelta con cura, respiro, voce e rilassamento sciolgono tensioni e risvegliano vitalità.',
-      tags: ['Movimento', 'Musica', 'Respiro & Voce', 'Rilassamento'],
+      lead: '«Fiume Aperto»',
+      body: 'Un sistema di movimento di María Adela Palcos, dal 1966 a Buenos Aires. Movimento in cerchio, musica scelta con cura, respiro, voce e rilassamento sciolgono tensioni e risvegliano vitalità.',
     },
     about: {
       navLabel: 'Katrin',
-      choreographyName: 'Raccolta',
-      eyebrow: 'Guida & Presenza',
       heading: 'Chi sono',
       body: 'Come istruttrice certificata Rio Abierto, accompagno gruppi in Alto Adige a lasciare andare le tensioni, riscoprire il proprio ritmo e abitare il corpo con gioia.',
-      locationLine: CONTACT_INFO.regionIt,
     },
     sessions: {
       navLabel: 'Incontri',
-      choreographyName: 'Pulsazione',
-      eyebrow: 'Gruppo & Laboratori',
       heading: 'Movimento in cerchio',
       body: '',
       items: [
@@ -328,45 +308,32 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
     },
     contact: {
       navLabel: 'Contatti',
-      choreographyName: 'Incontro',
-      eyebrow: 'Iscrizioni & Info',
       heading: 'Contattami',
       body: 'Per una prova a Bolzano, un ritiro, un laboratorio o una lezione: scrivimi quando vuoi.',
-      locationLine: CONTACT_INFO.regionIt,
     },
   },
   en: {
     home: {
       navLabel: 'Home',
-      choreographyName: 'Opening',
-      eyebrow: 'Certified Rio Abierto Trainer',
       heading: 'Katrin Unterhofer',
-      body: 'Movement, music, and mindful presence — a living circle space to restore vitality, ease, and your own natural flow.',
-      locationLine: CONTACT_INFO.regionEn,
+      lead: 'Certified Rio Abierto trainer in Bolzano',
+      body: 'Movement, music, and mindful presence: a living circle space to restore vitality, ease, and your own natural flow.',
       ctaLabel: 'Explore sessions',
       ctaTarget: 'sessions',
     },
     method: {
       navLabel: 'Method',
-      choreographyName: 'River Flow',
-      eyebrow: 'Buenos Aires · Since 1966',
       heading: 'Río Abierto',
-      subtitle: '“Open River”',
-      body: 'A psycho-corporeal movement system founded by María Adela Palcos. Guided and expressive circle movement, curated music, breath, voice, and deep relaxation release tension and awaken joy.',
-      tags: ['Movement', 'Music', 'Breath & Voice', 'Relaxation'],
+      lead: '“Open River”',
+      body: 'A movement system by María Adela Palcos, in Buenos Aires since 1966. Moving in a circle, chosen music, breath, voice and relaxation release tension and awaken joy.',
     },
     about: {
       navLabel: 'Katrin',
-      choreographyName: 'Gathering',
-      eyebrow: 'Practice & Approach',
       heading: 'About Me',
       body: 'As a certified Rio Abierto trainer in South Tyrol, I guide groups to let go of muscular tension, rediscover their natural rhythm, and feel at home in their body.',
-      locationLine: CONTACT_INFO.regionEn,
     },
     sessions: {
       navLabel: 'Sessions',
-      choreographyName: 'Pulse',
-      eyebrow: 'Group & Workshops',
       heading: 'Moving in Circle',
       body: '',
       items: [
@@ -388,11 +355,8 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
     },
     contact: {
       navLabel: 'Contact',
-      choreographyName: 'Invitation',
-      eyebrow: 'Booking & Inquiries',
       heading: 'Get in Touch',
       body: 'For a trial in Bolzano, a retreat, a workshop or a session: I would love to hear from you.',
-      locationLine: CONTACT_INFO.regionEn,
     },
   },
 };

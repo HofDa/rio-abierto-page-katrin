@@ -1,14 +1,12 @@
 import type { MusicSyncState } from './audio';
 import type { ChoreographyId } from './data/content';
+import { FEELINGS } from './feelings';
 import { Water } from './water';
 
 const PLACES = 8;
 /** Depths of the water: beside the record, in the middle and at the far bank. */
 const DEPTHS = 3;
-/** The stuck record plays this long before the needle jumps back. */
-const LOOP_SECONDS = 1.1;
-/** Nobody has to solve a riddle. After a while the record gets going by itself. */
-const LOOSEN_AFTER = 14;
+/** Where the needle comes down. */
 const NEEDLE = { x: 358, y: -112 };
 /** After the music stops the water takes three slow breaths and then lies still. */
 const BREATH_SECONDS = 10.5;
@@ -22,7 +20,6 @@ function fmt(n: number): string {
 
 export interface TurntableCallbacks {
   sampleSync: () => MusicSyncState;
-  onPulse?: (sync: MusicSyncState) => void;
   /** A hand reached one of the places, at one of three depths. */
   onSplash?: (place: number, depth: number) => void;
   /** All eight places around the ring have been touched. */
@@ -35,7 +32,6 @@ export interface TurntableCallbacks {
 export class Turntable {
   private svg: SVGSVGElement;
   private rim: SVGGElement;
-  private arm: SVGGElement | null;
   private water: Water;
   private size = 0;
   private callbacks: TurntableCallbacks;
@@ -59,8 +55,8 @@ export class Turntable {
   private lit = new Set<number>();
   private closedAt = -Infinity;
 
-  /** Seconds since the page opened with a stuck record. */
-  private stuckFor?: number;
+  /** The ring shows the pictures of the feelings, and the record waits for an answer. */
+  private asking = true;
   /** How much of its speed the platter has, from standing still to 1. */
   private drive = 1;
   private restFor = 0;
@@ -79,10 +75,8 @@ export class Turntable {
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (this.reducedMotion) {
       this.isPlaying = false;
-      this.drive = 0;
-    } else {
-      this.stuckFor = 0;
     }
+    this.drive = 0;
 
     const rim = svg.querySelector<SVGGElement>('#strobe-dots-layer');
     const water = svg.parentElement?.querySelector<HTMLCanvasElement>('.mosaic-ring');
@@ -91,9 +85,8 @@ export class Turntable {
     }
 
     this.water = new Water(water);
-    if (this.stuckFor !== undefined) this.water.send(['stick']);
+    this.water.send(['depict']);
     this.rim = rim;
-    this.arm = svg.querySelector('.svg-tonearm-rig');
 
     this.buildStaticVinylDetails();
     // Measure the drawing above the water, since the water may replace its canvas.
@@ -128,27 +121,6 @@ export class Turntable {
         circle.setAttribute('stroke-width', isTrackDivider ? '1.4' : '0.75');
         frag.appendChild(circle);
       }
-
-      // Warm golden glints on the grooves
-      const glintRadii = [278, 300, 322, 344, 362];
-      glintRadii.forEach((r, idx) => {
-        for (let k = 0; k < 2; k++) {
-          const startDeg = idx * 42 + k * 180;
-          const endDeg = startDeg + 28;
-          const a0 = startDeg * DEG2RAD;
-          const a1 = endDeg * DEG2RAD;
-          const arc = document.createElementNS(SVG_NS, 'path');
-          arc.setAttribute(
-            'd',
-            `M ${fmt(Math.cos(a0) * r)} ${fmt(Math.sin(a0) * r)} A ${r} ${r} 0 0 1 ${fmt(Math.cos(a1) * r)} ${fmt(Math.sin(a1) * r)}`,
-          );
-          arc.setAttribute('fill', 'none');
-          arc.setAttribute('stroke', 'rgba(255, 222, 156, 0.32)');
-          arc.setAttribute('stroke-width', '1.6');
-          arc.setAttribute('stroke-linecap', 'round');
-          frag.appendChild(arc);
-        }
-      });
       groovesLayer.appendChild(frag);
     }
 
@@ -274,25 +246,28 @@ export class Turntable {
     this.callbacks.onCircle?.();
   }
 
-  /** Free the stuck record, starting where it was touched. Returns whether it was stuck at all. */
-  public loosen(ev?: PointerEvent): boolean {
-    if (this.stuckFor === undefined) return false;
-    this.stuckFor = undefined;
-    const { r, angleRad } = ev ? this.getPointerPolar(ev) : { r: 0, angleRad: 0 };
-    // A touch elsewhere on the page frees the nearest edge of the ring.
-    const reach = Math.min(r, 588);
-    this.water.send(ev
-      ? ['loosen', Math.cos(angleRad) * reach, Math.sin(angleRad) * reach]
-      : ['loosen', NEEDLE.x, NEEDLE.y]);
-    return true;
+  /** A hand is over the picture of this feeling, or over none of them. */
+  public lean(feeling: number): void {
+    this.water.send(['lean', feeling]);
+    this.refresh();
   }
 
-  /** Let the river take on a feeling for a while, starting where the word fell in. */
-  public feel(index: number, x: number, y: number): void {
-    this.water.send(['feel', index]);
-    this.water.send(['splash', x, y, 2]);
+  /** The pictures come loose, turn into the river and take the record along. */
+  public open({ x, y } = NEEDLE): void {
+    if (!this.asking) return;
+    this.asking = false;
+    this.water.send(['loosen', x, y]);
     this.stirRest();
     this.refresh();
+  }
+
+  /** The visitor's feeling breaks out of its picture and fills the whole river for a while. */
+  public feel(feeling: number): void {
+    const angle = FEELINGS[feeling].turn * 2 * Math.PI;
+    const place = { x: 492 * Math.cos(angle), y: 492 * Math.sin(angle) };
+    this.water.send(['feel', feeling]);
+    this.open(place);
+    this.water.send(['splash', place.x, place.y, 2]);
   }
 
   /** Any touch on the resting water is worth one more breath. */
@@ -383,18 +358,6 @@ export class Turntable {
     return this.speedMode;
   }
 
-  /** While the record is stuck it turns a little and falls back into the same groove. */
-  private skip(dt: number, bpm: number) {
-    if (this.stuckFor === undefined || !this.isPlaying || this.dragPointer !== null) return;
-    const loops = Math.floor(this.stuckFor / LOOP_SECONDS);
-    this.stuckFor += dt;
-    if (this.stuckFor > LOOSEN_AFTER) this.loosen();
-    else if (Math.floor(this.stuckFor / LOOP_SECONDS) > loops) {
-      this.turn(-bpm / 88 * 11.5 * LOOP_SECONDS);
-      this.arm?.animate([{ translate: '0 0' }, { translate: '7px -6px' }, { translate: '0 0' }], 190);
-    }
-  }
-
   /** Follow the music while it plays. Without it the water breathes on its own, slower and slower. */
   private breathe(dt: number, sync: MusicSyncState): number {
     this.waterBeat += sync.beatFloat - (this.lastBeat ?? sync.beatFloat);
@@ -414,12 +377,12 @@ export class Turntable {
     const sync = this.callbacks.sampleSync();
 
     // The platter coasts to a stop and picks up speed again. It never freezes in place.
-    this.drive += ((this.isPlaying ? 1 : 0) - this.drive) * (1 - Math.exp(-dt / (this.isPlaying ? .3 : .7)));
+    const turning = this.isPlaying && !this.asking;
+    this.drive += ((turning ? 1 : 0) - this.drive) * (1 - Math.exp(-dt / (turning ? .3 : .7)));
     if (this.dragPointer === null) {
       const baseDegPerSec = (sync.bpm / 88) * 11.5;
       this.turn((baseDegPerSec * this.drive + this.spinBoostVel) * dt);
     }
-    this.skip(dt, sync.bpm);
     const breath = this.breathe(dt, sync);
 
     this.spinBoostVel *= Math.exp(-3.4 * dt);
@@ -440,7 +403,5 @@ export class Turntable {
       breath, accent: sync.accentPulse, rest: this.rest,
       pointer: this.rafId === null ? undefined : this.wake, still: this.rafId === null,
     });
-
-    this.callbacks.onPulse?.(sync);
   }
 }
