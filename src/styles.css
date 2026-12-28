@@ -291,14 +291,13 @@ a:focus-visible {
   cursor: auto;
 }
 
-/* The words shrink by --fit when a card is too full. The cards hang on an arc around a point far below. */
 .disc-chapter {
   position: absolute;
   top: 6.4cqh;
   left: 50%;
   translate: -50%;
   z-index: 2;
-  font: 500 max(9.5px, 2.75cqw)/1 var(--font-mono);
+  font: 500 max(12px, 2.75cqw)/1 var(--font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: rgb(116 47 28 / 74%);
@@ -306,6 +305,7 @@ a:focus-visible {
   pointer-events: none;
 }
 
+/* The words shrink by --fit when a card is too full. The cards hang on an arc around a point far below. */
 .card {
   position: absolute;
   inset: 0 0 21cqh;
@@ -542,25 +542,27 @@ a:focus-visible {
   background: rgb(255 244 220 / 32%);
 }
 
-@container (max-width: 240px) {
+/* On phones the pages below the ring already say where we are. Without this line the words can stay large. */
+@container (max-width: 300px) {
   .disc-chapter {
-    top: 5.5cqh;
-    font-size: 9px;
+    display: none;
   }
 
+  .card {
+    padding-top: 6cqh;
+  }
+}
+
+@container (max-width: 240px) {
   .card-title {
     font-size: max(20px, 16.5cqw * var(--fit, 1));
-  }
-
-  .card-text {
-    font-size: max(14.5px, 6cqw * var(--fit, 1));
   }
 }
 
 @container (max-width: 200px) {
   .ask-hint + .card-link {
     min-height: 28px;
-    font-size: 13.5px;
+    font-size: 15px;
   }
 
   .card-text {
@@ -572,11 +574,11 @@ a:focus-visible {
   .card-go,
   .card-link {
     min-height: 32px;
-    font-size: 13.5px;
+    font-size: 15px;
   }
 }
 
-@container (max-width: 145px) {
+@container (max-width: 165px) {
   .ask-hint + .card-link {
     display: none;
   }
@@ -587,6 +589,12 @@ a:focus-visible {
   .card {
     bottom: 16cqh;
     padding-top: 9.5cqh;
+  }
+
+  @container (max-width: 300px) {
+    .card {
+      padding-top: 5cqh;
+    }
   }
 
   .card-steps {
