@@ -9,20 +9,20 @@ export type ChoreographyId =
   | 'pulsazione'
   | 'incontro';
 
-export interface SessionItem {
-  title: string;
-  detail: string;
+/** One thought at a time. The cards of a page follow each other on the label of the record. */
+export interface Card {
+  title?: string;
+  /** A sentence in large type. */
+  lead?: string;
+  text?: string;
+  go?: { label: string; to: TrackId };
+  /** The ways to reach Katrin. */
+  contact?: 'write' | 'address';
 }
 
 export interface TrackContent {
   navLabel: string;
-  heading: string;
-  /** A line in larger type before the text. */
-  lead?: string;
-  body: string;
-  items?: SessionItem[];
-  ctaLabel?: string;
-  ctaTarget?: TrackId;
+  cards: Card[];
 }
 
 export interface UiStrings {
@@ -43,9 +43,12 @@ export interface UiStrings {
   arrivalReplies: string[];
   arrivalInvitations: string[];
   arrivalHint: string;
-  arrivalContext: string;
   arrivalSkip: string;
   arrivalAbout: string;
+  arrivalMore: string;
+  previous: string;
+  next: string;
+  comeAndTry: string;
   circleClosed: string;
   stillness: string;
 }
@@ -74,7 +77,7 @@ export const TRACKS: TrackMeta[] = [
     id: 'home',
     number: '01',
     choreography: 'apertura',
-    tonearmDeg: 23.7,
+    tonearmDeg: 23.2,
     accentHex: '#ff5d3a',
     glowHex: '#ff964f',
   },
@@ -82,7 +85,7 @@ export const TRACKS: TrackMeta[] = [
     id: 'method',
     number: '02',
     choreography: 'corrente',
-    tonearmDeg: 25.7,
+    tonearmDeg: 24.0,
     accentHex: '#f59f1d',
     glowHex: '#ffbe47',
   },
@@ -90,7 +93,7 @@ export const TRACKS: TrackMeta[] = [
     id: 'about',
     number: '03',
     choreography: 'raccolta',
-    tonearmDeg: 27.9,
+    tonearmDeg: 24.8,
     accentHex: '#e6426d',
     glowHex: '#ff8298',
   },
@@ -98,7 +101,7 @@ export const TRACKS: TrackMeta[] = [
     id: 'sessions',
     number: '04',
     choreography: 'pulsazione',
-    tonearmDeg: 30.7,
+    tonearmDeg: 25.7,
     accentHex: '#1fa37c',
     glowHex: '#f5b041',
   },
@@ -106,7 +109,7 @@ export const TRACKS: TrackMeta[] = [
     id: 'contact',
     number: '05',
     choreography: 'incontro',
-    tonearmDeg: 34.3,
+    tonearmDeg: 26.6,
     accentHex: '#f06c2e',
     glowHex: '#ff9e57',
   },
@@ -134,16 +137,19 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       'Dann hören wir hin.',
     ],
     arrivalInvitations: [
-      'Lass dich von der Musik tragen. Mehr braucht es gerade nicht.',
-      'Was in dir drängt, will sich bewegen. Gib ihm Musik und Raum.',
-      'Ein Kreis, Musik und neue Gesichter: Am schönsten entdeckst du es selbst.',
-      'Freude wird größer, wenn man sie teilt. Im Kreis ist Platz für deine.',
-      'Aus der Ruhe kommt die schönste Bewegung. Bring sie mit in den Kreis.',
+      'Lass dich von der Musik tragen.',
+      'Was in dir drängt, will sich bewegen.',
+      'Am schönsten entdeckst du es selbst.',
+      'Freude wird größer, wenn man sie teilt.',
+      'Aus der Ruhe kommt die schönste Bewegung.',
     ],
-    arrivalHint: 'Berühre dein Gefühl. Der Fluss antwortet dir.',
-    arrivalContext: 'Río Abierto mit Katrin Unterhofer. Jede Woche in Bozen.',
+    arrivalHint: 'Berühre dein Gefühl.',
     arrivalSkip: 'Erst umschauen',
     arrivalAbout: 'Was ist Río Abierto?',
+    arrivalMore: 'Mehr erfahren',
+    previous: 'Zurück',
+    next: 'Weiter',
+    comeAndTry: 'Komm schnuppern',
     circleClosed: 'Jede Stimme hat ihren Platz.',
     stillness: 'Stille · drei Atemzüge',
   },
@@ -168,16 +174,19 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       'Allora restiamo in ascolto.',
     ],
     arrivalInvitations: [
-      'Lasciati portare dalla musica. Per ora non serve altro.',
-      'Quello che spinge dentro vuole muoversi. Dagli musica e spazio.',
-      'Un cerchio, musica e volti nuovi: il modo più bello per scoprirlo è venire.',
-      'La gioia cresce quando la si condivide. Nel cerchio c’è posto per la tua.',
-      'Dalla calma nasce il movimento più bello. Portala con te nel cerchio.',
+      'Lasciati portare dalla musica.',
+      'Quello che spinge dentro vuole muoversi.',
+      'Il modo più bello per scoprirlo è venire.',
+      'La gioia cresce quando la si condivide.',
+      'Dalla calma nasce il movimento più bello.',
     ],
-    arrivalHint: 'Tocca quello che senti. Il fiume ti risponde.',
-    arrivalContext: 'Río Abierto con Katrin Unterhofer. Ogni settimana a Bolzano.',
+    arrivalHint: 'Tocca quello che senti.',
     arrivalSkip: 'Dai un’occhiata',
     arrivalAbout: 'Cos’è Río Abierto?',
+    arrivalMore: 'Scopri di più',
+    previous: 'Indietro',
+    next: 'Avanti',
+    comeAndTry: 'Vieni a provare',
     circleClosed: 'Ogni voce ha il suo posto.',
     stillness: 'Silenzio · tre respiri',
   },
@@ -202,16 +211,19 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       'Then we listen.',
     ],
     arrivalInvitations: [
-      'Let the music carry you. Nothing more is needed right now.',
-      'Whatever is pushing inside you wants to move. Give it music and room.',
-      'A circle, music and new faces: the best way to find out is to come.',
-      'Joy grows when it is shared. There is room for yours in the circle.',
-      'The most beautiful movement begins in stillness. Bring yours to the circle.',
+      'Let the music carry you.',
+      'What pushes inside you wants to move.',
+      'The best way to find out is to come.',
+      'Joy grows when it is shared.',
+      'The finest movement begins in stillness.',
     ],
-    arrivalHint: 'Touch your feeling. The river answers you.',
-    arrivalContext: 'Río Abierto with Katrin Unterhofer. Every week in Bolzano.',
+    arrivalHint: 'Touch your feeling.',
     arrivalSkip: 'Look around first',
     arrivalAbout: 'What is Río Abierto?',
+    arrivalMore: 'Find out more',
+    previous: 'Back',
+    next: 'Next',
+    comeAndTry: 'Come and try',
     circleClosed: 'Every voice has its place.',
     stillness: 'Stillness · three breaths',
   },
@@ -221,142 +233,144 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
   de: {
     home: {
       navLabel: 'Start',
-      heading: 'Katrin Unterhofer',
-      lead: 'Zertifizierte Rio Abierto Trainerin in Bozen',
-      body: 'Bewegung, Musik und bewusste Präsenz: ein lebendiger Raum im Kreis, um neue Kraft, Leichtigkeit und den eigenen Fluss zu spüren.',
-      ctaLabel: 'Angebote entdecken',
-      ctaTarget: 'sessions',
+      cards: [
+        { title: 'Katrin Unterhofer', text: 'Zertifizierte Rio Abierto Trainerin in Bozen' },
+        { lead: 'Bewegung, Musik und bewusste Präsenz in einem lebendigen Kreis.' },
+        {
+          lead: 'Spüre neue Kraft und deinen eigenen Fluss.',
+          go: { label: 'Zu den Kursen', to: 'sessions' },
+        },
+      ],
     },
     method: {
       navLabel: 'Methode',
-      heading: 'Río Abierto',
-      lead: '„Offener Fluss“',
-      body: 'Ein Bewegungssystem von María Adela Palcos, seit 1966 in Buenos Aires. Bewegung im Kreis, ausgewählte Musik, Atem, Stimme und Entspannung lösen Blockaden und wecken Lebensfreude.',
+      cards: [
+        { title: 'Río Abierto', text: '„Offener Fluss“' },
+        { lead: 'Bewegungssystem von María Adela Palcos, seit 1966 in Buenos Aires.' },
+        { lead: 'Bewegung im Kreis, ausgewählte Musik, Atem, Stimme und Entspannung.' },
+        { lead: 'Das löst Blockaden und weckt Lebensfreude.', go: { label: 'Zu den Kursen', to: 'sessions' } },
+      ],
     },
     about: {
       navLabel: 'Katrin',
-      heading: 'Über mich',
-      body: 'Als zertifizierte Rio-Abierto-Trainerin begleite ich Gruppen in Südtirol dabei, Verspannungen abzulegen, den eigenen Rhythmus neu zu entdecken und im Körper anzukommen.',
+      cards: [
+        { title: 'Über mich', text: 'Ich begleite Gruppen in Südtirol.' },
+        { lead: 'Verspannungen ablegen und den eigenen Rhythmus neu entdecken.' },
+        { lead: 'Im eigenen Körper ankommen.', go: { label: 'Komm schnuppern', to: 'contact' } },
+      ],
     },
     sessions: {
       navLabel: 'Kurse',
-      heading: 'Bewegung im Kreis',
-      body: '',
-      items: [
+      cards: [
+        { title: 'Jede Woche', text: 'Unsere Gruppe trifft sich in Bozen.' },
         {
-          title: 'Wöchentliche Gruppe',
-          detail: 'Wir treffen uns jede Woche in Bozen',
+          title: 'Schnuppern',
+          text: 'Neue Gesichter sind herzlich willkommen.',
+          go: { label: 'Dabei sein', to: 'contact' },
         },
-        {
-          title: 'Schnupperstunde',
-          detail: 'Neue Gesichter sind herzlich willkommen',
-        },
-        {
-          title: 'Auf Anfrage',
-          detail: 'Retreats, Workshops und Stunden',
-        },
+        { title: 'Auf Anfrage', text: 'Retreats, Workshops und Stunden', go: { label: 'Anfragen', to: 'contact' } },
       ],
-      ctaLabel: 'Schnuppern kommen',
-      ctaTarget: 'contact',
     },
     contact: {
       navLabel: 'Kontakt',
-      heading: 'In Kontakt kommen',
-      body: 'Ob Schnupperstunde in Bozen, Retreat, Workshop oder Stunde: Ich freue mich über deine Nachricht.',
+      cards: [
+        { title: 'Schreib mir', contact: 'write' },
+        { lead: 'Ich freue mich über deine Nachricht.', contact: 'address' },
+      ],
     },
   },
   it: {
     home: {
       navLabel: 'Inizio',
-      heading: 'Katrin Unterhofer',
-      lead: 'Istruttrice certificata Rio Abierto a Bolzano',
-      body: 'Movimento, musica e presenza consapevole: uno spazio vivo in cerchio per ritrovare energia, leggerezza e il proprio flusso naturale.',
-      ctaLabel: 'Scopri gli incontri',
-      ctaTarget: 'sessions',
+      cards: [
+        { title: 'Katrin Unterhofer', text: 'Istruttrice certificata Rio Abierto a Bolzano' },
+        { lead: 'Movimento, musica e presenza consapevole in un cerchio vivo.' },
+        {
+          lead: 'Ritrova energia e il tuo flusso naturale.',
+          go: { label: 'Gli incontri', to: 'sessions' },
+        },
+      ],
     },
     method: {
       navLabel: 'Metodo',
-      heading: 'Río Abierto',
-      lead: '«Fiume Aperto»',
-      body: 'Un sistema di movimento di María Adela Palcos, dal 1966 a Buenos Aires. Movimento in cerchio, musica scelta con cura, respiro, voce e rilassamento sciolgono tensioni e risvegliano vitalità.',
+      cards: [
+        { title: 'Río Abierto', text: '«Fiume Aperto»' },
+        { lead: 'Un sistema di movimento di María Adela Palcos, dal 1966 a Buenos Aires.' },
+        { lead: 'Movimento in cerchio, musica scelta, respiro, voce e rilassamento.' },
+        { lead: 'Scioglie tensioni e risveglia vitalità.', go: { label: 'Gli incontri', to: 'sessions' } },
+      ],
     },
     about: {
       navLabel: 'Katrin',
-      heading: 'Chi sono',
-      body: 'Come istruttrice certificata Rio Abierto, accompagno gruppi in Alto Adige a lasciare andare le tensioni, riscoprire il proprio ritmo e abitare il corpo con gioia.',
+      cards: [
+        { title: 'Chi sono', text: 'Accompagno gruppi in Alto Adige.' },
+        { lead: 'Lasciare andare le tensioni e riscoprire il proprio ritmo.' },
+        { lead: 'Abitare il corpo con gioia.', go: { label: 'Vieni a provare', to: 'contact' } },
+      ],
     },
     sessions: {
       navLabel: 'Incontri',
-      heading: 'Movimento in cerchio',
-      body: '',
-      items: [
+      cards: [
+        { title: 'Ogni settimana', text: 'Il nostro gruppo si incontra a Bolzano.' },
         {
-          title: 'Gruppo settimanale',
-          detail: 'Ci incontriamo ogni settimana a Bolzano',
+          title: 'Una prova',
+          text: 'Volti nuovi sono sempre benvenuti.',
+          go: { label: 'Vieni a provare', to: 'contact' },
         },
-        {
-          title: 'Lezione di prova',
-          detail: 'Volti nuovi sono sempre benvenuti',
-        },
-        {
-          title: 'Su richiesta',
-          detail: 'Ritiri, laboratori e lezioni',
-        },
+        { title: 'Su richiesta', text: 'Ritiri, laboratori e lezioni', go: { label: 'Chiedi pure', to: 'contact' } },
       ],
-      ctaLabel: 'Vieni a provare',
-      ctaTarget: 'contact',
     },
     contact: {
       navLabel: 'Contatti',
-      heading: 'Contattami',
-      body: 'Per una prova a Bolzano, un ritiro, un laboratorio o una lezione: scrivimi quando vuoi.',
+      cards: [
+        { title: 'Scrivimi', contact: 'write' },
+        { lead: 'Un tuo messaggio mi fa piacere.', contact: 'address' },
+      ],
     },
   },
   en: {
     home: {
       navLabel: 'Home',
-      heading: 'Katrin Unterhofer',
-      lead: 'Certified Rio Abierto trainer in Bolzano',
-      body: 'Movement, music, and mindful presence: a living circle space to restore vitality, ease, and your own natural flow.',
-      ctaLabel: 'Explore sessions',
-      ctaTarget: 'sessions',
+      cards: [
+        { title: 'Katrin Unterhofer', text: 'Certified Rio Abierto trainer in Bolzano' },
+        { lead: 'Movement, music and mindful presence in a living circle.' },
+        {
+          lead: 'Find new vitality and your own natural flow.',
+          go: { label: 'See sessions', to: 'sessions' },
+        },
+      ],
     },
     method: {
       navLabel: 'Method',
-      heading: 'Río Abierto',
-      lead: '“Open River”',
-      body: 'A movement system by María Adela Palcos, in Buenos Aires since 1966. Moving in a circle, chosen music, breath, voice and relaxation release tension and awaken joy.',
+      cards: [
+        { title: 'Río Abierto', text: '“Open River”' },
+        { lead: 'A movement system by María Adela Palcos, in Buenos Aires since 1966.' },
+        { lead: 'Moving in a circle, chosen music, breath, voice and relaxation.' },
+        { lead: 'It releases tension and awakens joy.', go: { label: 'See sessions', to: 'sessions' } },
+      ],
     },
     about: {
       navLabel: 'Katrin',
-      heading: 'About Me',
-      body: 'As a certified Rio Abierto trainer in South Tyrol, I guide groups to let go of muscular tension, rediscover their natural rhythm, and feel at home in their body.',
+      cards: [
+        { title: 'About me', text: 'I guide groups in South Tyrol.' },
+        { lead: 'Let go of tension and rediscover your natural rhythm.' },
+        { lead: 'Feel at home in your body.', go: { label: 'Come and try', to: 'contact' } },
+      ],
     },
     sessions: {
       navLabel: 'Sessions',
-      heading: 'Moving in Circle',
-      body: '',
-      items: [
-        {
-          title: 'Weekly Group',
-          detail: 'We meet every week in Bolzano',
-        },
-        {
-          title: 'Trial Session',
-          detail: 'New faces are always welcome',
-        },
-        {
-          title: 'On Request',
-          detail: 'Retreats, workshops and sessions',
-        },
+      cards: [
+        { title: 'Every week', text: 'Our group meets in Bolzano.' },
+        { title: 'A first try', text: 'New faces are always welcome.', go: { label: 'Come and try', to: 'contact' } },
+        { title: 'On request', text: 'Retreats, workshops and sessions', go: { label: 'Ask me', to: 'contact' } },
       ],
-      ctaLabel: 'Come and try',
-      ctaTarget: 'contact',
     },
     contact: {
       navLabel: 'Contact',
-      heading: 'Get in Touch',
-      body: 'For a trial in Bolzano, a retreat, a workshop or a session: I would love to hear from you.',
+      cards: [
+        { title: 'Write to me', contact: 'write' },
+        { lead: 'I would love to hear from you.', contact: 'address' },
+      ],
     },
   },
 };

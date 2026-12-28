@@ -20,6 +20,8 @@ function fmt(n: number): string {
 
 export interface TurntableCallbacks {
   sampleSync: () => MusicSyncState;
+  /** A new bar of the music begins. */
+  onBar?: () => void;
   /** A hand reached one of the places, at one of three depths. */
   onSplash?: (place: number, depth: number) => void;
   /** All eight places around the ring have been touched. */
@@ -62,6 +64,7 @@ export class Turntable {
   private restFor = 0;
   private rest = 0;
   private lastBeat?: number;
+  private lastBar = 0;
   /** Musical time that also runs on while the music rests, so that every wave can finish. */
   private waterBeat = 0;
   private dragPointer: number | null = null;
@@ -145,7 +148,8 @@ export class Turntable {
     this.rim.appendChild(dots);
   }
 
-  private getPointerPolar(ev: PointerEvent): { r: number; angleRad: number } {
+  /** Where a hand is. The record ends at its rim, or further out where that would be too narrow for a finger. */
+  private getPointerPolar(ev: PointerEvent): { r: number; angleRad: number; rim: number } {
     const rect = this.svg.getBoundingClientRect();
     const cx = rect.left + rect.width * 0.5;
     const cy = rect.top + rect.height * 0.5;
@@ -155,13 +159,14 @@ export class Turntable {
     return {
       r: Math.hypot(dx, dy) * scale,
       angleRad: Math.atan2(dy, dx),
+      rim: Math.max(394, 304 + 40 * scale),
     };
   }
 
   private bindPointerInteractions(): void {
     this.svg.addEventListener('pointermove', (ev) => {
-      const { r, angleRad } = this.getPointerPolar(ev);
-      const onWater = r > 394 && r <= 588;
+      const { r, angleRad, rim } = this.getPointerPolar(ev);
+      const onWater = r > rim && r <= 588;
       this.wake = onWater ? { x: Math.cos(angleRad) * r, y: Math.sin(angleRad) * r } : undefined;
       if (onWater && ev.pointerId === this.waterPointer) this.touchWater(r, angleRad);
 
@@ -184,16 +189,15 @@ export class Turntable {
 
     this.svg.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || this.dragPointer !== null) return;
-      const { r, angleRad } = this.getPointerPolar(ev);
+      const { r, angleRad, rim } = this.getPointerPolar(ev);
       this.stirRest();
-      if (this.rafId !== null && r > 394 && r <= 588 && this.waterPointer === null) {
+      if (this.rafId !== null && r > rim && r <= 588 && this.waterPointer === null) {
         this.waterPointer = ev.pointerId;
         this.lastPlace = -1;
         this.svg.setPointerCapture(ev.pointerId);
         this.touchWater(r, angleRad);
       }
-      // Direct turntable vinyl platter scrub inside the turntable rim (R = 258..392)
-      if (r >= 258 && r <= 394) {
+      if (r >= 258 && r <= rim) {
         this.dragPointer = ev.pointerId;
         this.dragTime = ev.timeStamp;
         this.dragLastAngleRad = angleRad;
@@ -275,6 +279,11 @@ export class Turntable {
     if (this.isPlaying || this.reducedMotion) return;
     if (this.restFor > REST_SECONDS - BREATH_SECONDS) this.restFor -= BREATH_SECONDS;
     this.run();
+  }
+
+  /** Turning to another card gives the record a little push, forwards or backwards. */
+  public nudge(direction: number): void {
+    if (this.isPlaying && !this.reducedMotion) this.spinBoostVel = direction > 0 ? 46 : -70;
   }
 
   private turn(degrees: number) {
@@ -375,6 +384,8 @@ export class Turntable {
 
   private renderFrame(dt: number): void {
     const sync = this.callbacks.sampleSync();
+    if (this.lastBar - sync.barPhase > .5 && this.isPlaying && this.dragPointer === null) this.callbacks.onBar?.();
+    this.lastBar = sync.barPhase;
 
     // The platter coasts to a stop and picks up speed again. It never freezes in place.
     const turning = this.isPlaying && !this.asking;

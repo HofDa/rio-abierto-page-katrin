@@ -8,6 +8,7 @@
       name="description"
       content="Katrin Unterhofer — Zertifizierte Rio Abierto Trainerin in Südtirol. Bewegung, Musik, Atem und Präsenz im Kreis (Deutsch, Italiano, English)."
     />
+    <meta name="theme-color" content="#7d3d23" />
     <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -19,28 +20,26 @@
   <body>
     <div id="app" class="deck-shell is-asking" data-track="home" data-playing="true">
       <header class="mixer-bar">
-        <div class="mixer-rail">
-          <button type="button" class="mixer-brand" id="brand-home-btn">
-            <img class="brand-mark" src="./assets/icon.svg" width="46" height="46" alt="" />
-            <span class="brand-text">
-              <span class="brand-name">Katrin Unterhofer</span>
-              <span class="brand-sub" id="brand-sub">RÍO ABIERTO · SÜDTIROL</span>
-            </span>
-          </button>
+        <button type="button" class="mixer-brand" id="brand-home-btn">
+          <img class="brand-mark" src="./assets/icon.svg" width="46" height="46" alt="" />
+          <span class="brand-text">
+            <span class="brand-name">Katrin Unterhofer</span>
+            <span class="brand-sub" id="brand-sub">RÍO ABIERTO · SÜDTIROL</span>
+          </span>
+        </button>
 
-          <nav class="mixer-channels" id="mixer-channels" role="tablist" aria-label="Río Abierto">
-            <svg class="track-river" viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M0 12 C40 -10 60 34 100 12 S160 32 200 12 S260 34 300 12 S360 32 400 12" />
-              <path d="M0 12 C42 4 58 26 100 12 S158 20 200 12 S266 22 300 12 S364 26 400 12" />
-              <path d="M0 12 C40 31 66 -5 100 12 S165 -7 200 12 S260 -4 300 12 S361 -7 400 12" />
-            </svg>
-          </nav>
+        <nav class="mixer-channels" id="mixer-channels" role="tablist" aria-label="Río Abierto">
+          <svg class="track-river" viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 12 C40 -10 60 34 100 12 S160 32 200 12 S260 34 300 12 S360 32 400 12" />
+            <path d="M0 12 C42 4 58 26 100 12 S158 20 200 12 S266 22 300 12 S364 26 400 12" />
+            <path d="M0 12 C40 31 66 -5 100 12 S165 -7 200 12 S260 -4 300 12 S361 -7 400 12" />
+          </svg>
+        </nav>
 
-          <div class="lang-bank" role="group" aria-label="DE · IT · EN">
-            <button type="button" class="lang-btn" data-lang="de" lang="de" aria-label="Deutsch">DE</button>
-            <button type="button" class="lang-btn" data-lang="it" lang="it" aria-label="Italiano">IT</button>
-            <button type="button" class="lang-btn" data-lang="en" lang="en" aria-label="English">EN</button>
-          </div>
+        <div class="lang-bank" role="group" aria-label="DE · IT · EN">
+          <button type="button" class="lang-btn" data-lang="de" lang="de" aria-label="Deutsch">DE</button>
+          <button type="button" class="lang-btn" data-lang="it" lang="it" aria-label="Italiano">IT</button>
+          <button type="button" class="lang-btn" data-lang="en" lang="en" aria-label="English">EN</button>
         </div>
       </header>
 
@@ -50,7 +49,7 @@
           <p class="song-credit" id="song-credit"></p>
         </div>
 
-        <!-- The wooden body of the record player, with a control in each corner beside the tonearm -->
+        <!-- The record player fills the screen, with its controls and the tonearm in the corners -->
         <div class="turntable">
           <div class="turntable-assembly">
             <canvas class="mosaic-ring" aria-hidden="true"></canvas>
@@ -140,38 +139,40 @@
                 pointer-events="none"
               />
 
-              <!-- Paper label -->
-              <circle cx="0" cy="0" r="260" fill="none" stroke="rgba(28, 7, 15, 0.76)" stroke-width="5.5" pointer-events="none" />
-              <circle cx="0" cy="0" r="256" fill="url(#label-paper)" stroke="var(--track-accent, #ff5d3a)" stroke-width="2.8" />
+              <!-- Paper label. It grows once the question has been answered. -->
+              <g class="paper">
+                <circle cx="0" cy="0" r="260" fill="none" stroke="rgba(28, 7, 15, 0.76)" stroke-width="5.5" pointer-events="none" />
+                <circle cx="0" cy="0" r="256" fill="url(#label-paper)" stroke="var(--track-accent, #ff5d3a)" stroke-width="2.8" />
+              </g>
 
               <!-- Words on the record and on the river -->
               <g id="ring-text"></g>
 
               <!-- Brass tonearm. It hangs from the corner of the player and points down before it is turned. -->
-              <g transform="translate(536, -536)" pointer-events="none">
-                <circle cy="4" r="70" fill="#2c0d10" fill-opacity="0.35" />
-                <circle r="66" fill="url(#brass-arm)" stroke="rgba(84, 34, 12, 0.6)" stroke-width="2" />
-                <circle r="47" fill="#2f1018" stroke="rgba(255, 224, 174, 0.45)" stroke-width="2" />
-                <g id="tonearm-arm" class="svg-tonearm-arm">
-                  <g filter="url(#arm-shadow)">
-                    <rect x="-19" y="-64" width="38" height="42" rx="8" fill="url(#brass-arm)" stroke="rgba(84, 34, 12, 0.6)" stroke-width="1.5" />
-                    <line y1="-24" y2="436" stroke="#c98a3c" stroke-width="14" stroke-linecap="round" />
-                    <line x1="-2.5" y1="-24" x2="-2.5" y2="436" stroke="#ffeec4" stroke-width="4" stroke-linecap="round" />
-                    <g transform="translate(0, 432) rotate(14)">
-                      <rect x="-15" y="-8" width="30" height="66" rx="8" fill="#35131b" stroke="#f0c98a" stroke-width="2" />
-                      <circle cy="40" r="5.5" fill="var(--track-accent, #ff5d3a)" />
+              <g class="arm-mount">
+                <g transform="translate(536, -536)" pointer-events="none">
+                  <circle cy="4" r="70" fill="#2c0d10" fill-opacity="0.35" />
+                  <circle r="66" fill="url(#brass-arm)" stroke="rgba(84, 34, 12, 0.6)" stroke-width="2" />
+                  <circle r="47" fill="#2f1018" stroke="rgba(255, 224, 174, 0.45)" stroke-width="2" />
+                  <g id="tonearm-arm" class="svg-tonearm-arm">
+                    <g filter="url(#arm-shadow)">
+                      <rect x="-19" y="-64" width="38" height="42" rx="8" fill="url(#brass-arm)" stroke="rgba(84, 34, 12, 0.6)" stroke-width="1.5" />
+                      <line y1="-24" y2="436" stroke="#c98a3c" stroke-width="14" stroke-linecap="round" />
+                      <line x1="-2.5" y1="-24" x2="-2.5" y2="436" stroke="#ffeec4" stroke-width="4" stroke-linecap="round" />
+                      <g transform="translate(0, 432) rotate(14)">
+                        <rect x="-15" y="-8" width="30" height="66" rx="8" fill="#35131b" stroke="#f0c98a" stroke-width="2" />
+                        <circle cy="40" r="5.5" fill="var(--track-accent, #ff5d3a)" />
+                      </g>
                     </g>
+                    <circle r="21" fill="url(#brass-arm)" stroke="rgba(84, 34, 12, 0.6)" stroke-width="1.5" />
                   </g>
-                  <circle r="21" fill="url(#brass-arm)" stroke="rgba(84, 34, 12, 0.6)" stroke-width="1.5" />
                 </g>
               </g>
             </svg>
             <p class="sr-only" id="ring-status" role="status"></p>
 
-            <!-- The label of the record holds the title. The text stands beside the player. -->
-            <section class="center-disc" aria-live="polite">
-              <div class="disc-body" id="disc-content" role="tabpanel"></div>
-            </section>
+            <!-- The cards on the label -->
+            <section class="center-disc" id="disc-content" role="tabpanel" aria-live="polite"></section>
           </div>
 
           <button type="button" class="deck-btn" id="rpm-toggle-btn" title="33 / 45 RPM">

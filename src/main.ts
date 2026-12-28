@@ -1,10 +1,12 @@
 import './styles.css';
 import { SynchronizedGrooveEngine } from './audio';
+import { Cards, type Direction, type Step } from './cards';
 import {
   CONTACT_INFO,
   CONTENT,
   TRACKS,
   UI_STRINGS,
+  type Card,
   type Lang,
   type TrackId,
   type TrackMeta,
@@ -36,17 +38,25 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** Where the visitor is: a page, one of its cards, and the feeling they have just named. */
+interface Place { track: TrackId; card: number; felt?: number }
+
+/** Cards turn by themselves after there was time to read them, and wait longer once a hand has turned one. */
+const READING_MS = 4200;
+const LETTER_MS = 38;
+const PATIENCE_MS = 22000;
+
 class RioAbiertoTurntableApp {
   private lang: Lang = detectInitialLang();
-  private activeTrack: TrackId = 'home';
+  private at: Place = { track: 'home', card: 0 };
 
   private groove: SynchronizedGrooveEngine;
   private engine: Turntable;
   private ringText: RingText;
   /** The page opens with a question and waits for an answer, or for any other way in. */
   private asking = true;
-  /** The answer stays on the label until the visitor moves on. */
-  private felt?: number;
+  /** When the next card may come by itself. */
+  private due = Infinity;
 
   // Key DOM refs
   private shell = document.getElementById('app') as HTMLElement;
@@ -66,7 +76,10 @@ class RioAbiertoTurntableApp {
   private langButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.lang-btn'));
 
   private channelButtons = new Map<TrackId, HTMLButtonElement>();
-  private switchTimer: number | null = null;
+  private cards: Cards;
+  private dotsEl = el('span', 'card-dots');
+  private backBtn = el('button', 'card-arrow', '‹');
+  private onBtn = el('button', 'card-arrow', '›');
 
   constructor() {
     const svg = document.getElementById('turntable-svg') as unknown as SVGSVGElement;
@@ -77,6 +90,7 @@ class RioAbiertoTurntableApp {
 
     this.engine = new Turntable(svg, {
       sampleSync: () => this.groove.sampleSync(),
+      onBar: () => this.loop(),
       onSplash: (place, depth) => this.groove.playRipple(place, depth),
       onCircle: () => {
         this.groove.playCircle();
@@ -95,7 +109,11 @@ class RioAbiertoTurntableApp {
 
     this.groove.setPlaying(this.engine.getPlaying());
 
+    this.cards = new Cards(this.discContentEl, (direction) =>
+      this.asking ? undefined : this.stepTo(this.neighbour(direction), direction));
+
     this.buildMixerChannels();
+    this.buildSteps();
     this.bindControls();
     this.bindGestures();
     this.bindKeyboard();
@@ -103,10 +121,10 @@ class RioAbiertoTurntableApp {
     this.syncLanguageUI();
     this.syncPlayUI();
     this.syncSoundUI(this.groove.isSoundActive(), this.groove.isSoundArmed());
-    this.applyTrack(this.activeTrack, { animate: false, playAudio: false });
+    this.applyTrack('home', false);
+    this.showCard();
 
     this.engine.start();
-    document.fonts.addEventListener('loadingdone', () => this.fitTitle());
 
     // The page itself comes first. The record is then ready before anyone grabs it.
     if (document.readyState === 'complete') this.groove.preload();
@@ -138,6 +156,17 @@ class RioAbiertoTurntableApp {
       this.channelsEl.appendChild(btn);
       this.channelButtons.set(track.id, btn);
     });
+  }
+
+  /** Arrows and dots under the cards. */
+  private buildSteps(): void {
+    const steps = el('div', 'card-steps');
+    for (const [button, direction] of [[this.backBtn, -1], [this.onBtn, 1]] as const) {
+      button.type = 'button';
+      button.addEventListener('click', () => this.turnCard(direction));
+    }
+    steps.append(this.backBtn, this.dotsEl, this.onBtn);
+    this.discContentEl.append(steps);
   }
 
   /** Phones only let the music in once the finger has lifted. */
@@ -199,11 +228,12 @@ class RioAbiertoTurntableApp {
       }
 
       if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
-        const curIdx = TRACKS.findIndex((t) => t.id === this.activeTrack);
-        const delta = ev.key === 'ArrowRight' ? 1 : -1;
-        const nextIdx = (curIdx + delta + TRACKS.length) % TRACKS.length;
+        const direction = ev.key === 'ArrowRight' ? 1 : -1;
         ev.preventDefault();
-        this.selectTrack(TRACKS[nextIdx].id);
+        if (this.channelsEl.contains(target)) {
+          const index = TRACKS.findIndex((t) => t.id === this.at.track);
+          this.selectTrack(TRACKS[(index + direction + TRACKS.length) % TRACKS.length].id);
+        } else this.turnCard(direction);
         return;
       }
 
@@ -230,7 +260,7 @@ class RioAbiertoTurntableApp {
     this.lang = next;
     this.groove.playDetentClick(1.18);
     this.syncLanguageUI();
-    this.renderCenter();
+    this.showCard();
     this.updateCredit();
   }
 
@@ -261,8 +291,10 @@ class RioAbiertoTurntableApp {
       this.engine.feel(index);
       this.groove.feel(index);
       this.stopAsking();
-      this.felt = index;
-      this.switchCenter(() => this.discContentEl.querySelector<HTMLElement>('.disc-cta')?.focus({ preventScroll: true }));
+      this.at = { track: 'home', card: 0, felt: index };
+      this.showCard();
+      this.due = performance.now() + READING_MS;
+      this.onBtn.focus({ preventScroll: true });
     });
   }
 
@@ -277,8 +309,8 @@ class RioAbiertoTurntableApp {
 
   /** The arm rests beside the record until the needle comes down. */
   private placeArm(): void {
-    const parked = this.asking && !this.groove.isSoundActive();
-    this.tonearmEl.style.transform = `rotate(${parked ? -8.7 : this.getTrackMeta(this.activeTrack).tonearmDeg}deg)`;
+    this.shell.classList.toggle('is-parked', this.asking && !this.groove.isSoundActive());
+    this.tonearmEl.style.setProperty('--arm', `${this.getTrackMeta(this.at.track).tonearmDeg}deg`);
   }
 
   private syncPlayUI(): void {
@@ -307,6 +339,8 @@ class RioAbiertoTurntableApp {
     this.hintKeysEl.textContent = ui.hintKeys;
     this.soundBtn.setAttribute('aria-label', ui.soundLabel);
     this.soundBtn.title = `${ui.soundLabel} (M)`;
+    this.backBtn.setAttribute('aria-label', ui.previous);
+    this.onBtn.setAttribute('aria-label', ui.next);
 
     this.langButtons.forEach((btn) => {
       const isActive = btn.dataset.lang === this.lang;
@@ -327,20 +361,18 @@ class RioAbiertoTurntableApp {
 
   private selectTrack(id: TrackId): void {
     this.groove.unlockIfArmed();
-    const opening = this.asking || this.felt !== undefined;
     this.stopAsking();
-    this.felt = undefined;
-    if (id === this.activeTrack) {
-      if (opening) this.switchCenter();
+    const same = id === this.at.track;
+    this.at = { track: id, card: 0 };
+    if (same) {
       this.engine.setChoreography(this.getTrackMeta(id).choreography, true);
       this.groove.playDetentClick(1.0);
-      return;
-    }
-    this.applyTrack(id, { animate: true, playAudio: true });
+    } else this.applyTrack(id, true);
+    this.showCard();
   }
 
-  private applyTrack(id: TrackId, opts: { animate: boolean; playAudio: boolean }): void {
-    this.activeTrack = id;
+  /** Put on the record of a page: its music, its colours and the character of its river. */
+  private applyTrack(id: TrackId, animate: boolean): void {
     const meta = this.getTrackMeta(id);
 
     this.shell.dataset.track = id;
@@ -363,26 +395,81 @@ class RioAbiertoTurntableApp {
 
     // Switch the music and the character of the river together
     this.groove.setTrack(id);
-    this.engine.setChoreography(meta.choreography, opts.animate);
+    this.engine.setChoreography(meta.choreography, animate);
 
     this.updateCredit();
-    if (opts.animate) this.switchCenter();
-    else this.renderCenter();
   }
 
-  private switchCenter(then?: () => void): void {
-    if (this.switchTimer !== null) window.clearTimeout(this.switchTimer);
-    this.discContentEl.classList.add('is-switching');
-    this.switchTimer = window.setTimeout(() => {
-      this.renderCenter();
-      this.discContentEl.classList.remove('is-switching');
-      this.switchTimer = null;
-      then?.();
-    }, 150);
+  private cardsOf({ track, felt }: Place): Card[] {
+    if (felt === undefined) return CONTENT[this.lang][track].cards;
+    // Meet the visitors where they are, and invite them to come along.
+    const ui = UI_STRINGS[this.lang];
+    return [
+      { title: ui.arrivalReplies[felt] },
+      { lead: ui.arrivalInvitations[felt], go: { label: ui.comeAndTry, to: 'contact' } },
+      { lead: ui.arrivalAbout, go: { label: ui.arrivalMore, to: 'method' } },
+    ];
+  }
+
+  /** Behind the last card of a page waits the next page. */
+  private neighbour(direction: Direction): Place {
+    const { track, card, felt } = this.at;
+    if (this.cardsOf(this.at)[card + direction]) return { track, card: card + direction, felt };
+    if (felt !== undefined && direction > 0) return { track, card: 0 };
+    const index = TRACKS.findIndex(({ id }) => id === track);
+    const next = { track: TRACKS[(index + direction + TRACKS.length) % TRACKS.length].id, card: 0 };
+    if (direction < 0) next.card = this.cardsOf(next).length - 1;
+    return next;
+  }
+
+  private stepTo(place: Place, direction: Direction = 1, byHand = true): Step {
+    return {
+      card: this.buildCard(this.cardsOf(place)[place.card], place.felt !== undefined && place.card === 0),
+      arrive: () => {
+        const { track } = this.at;
+        this.at = place;
+        this.discContentEl.ariaLive = byHand ? 'polite' : 'off';
+        if (byHand) this.groove.unlockIfArmed();
+        if (place.track !== track) this.applyTrack(place.track, true);
+        else {
+          this.engine.nudge(direction);
+          if (byHand) this.groove.playDetentClick(1.1);
+        }
+        this.markStep(byHand ? PATIENCE_MS : 0);
+      },
+    };
+  }
+
+  private turnCard(direction: Direction): void {
+    if (this.asking) this.selectTrack('home');
+    else this.cards.turn(direction, this.stepTo(this.neighbour(direction), direction));
+  }
+
+  /** The cards of a page follow each other with the music, unless somebody is busy with one of them. */
+  private loop(): void {
+    const { track, card } = this.at, disc = this.discContentEl;
+    if (this.asking || performance.now() < this.due || track === 'contact' || this.cards.busy) return;
+    if (disc.querySelector(':focus-visible') || (matchMedia('(hover: hover)').matches && disc.matches(':hover'))) return;
+    this.cards.turn(1, this.stepTo({ ...this.at, card: (card + 1) % this.cardsOf(this.at).length }, 1, false));
+  }
+
+  private showCard(): void {
+    this.discContentEl.ariaLive = 'polite';
+    this.cards.show(this.asking
+      ? this.buildQuestion()
+      : this.buildCard(this.cardsOf(this.at)[this.at.card], this.at.felt !== undefined && this.at.card === 0));
+    this.markStep();
+  }
+
+  private markStep(patience = 0): void {
+    const cards = this.cardsOf(this.at), { card } = this.at;
+    this.dotsEl.replaceChildren(...cards.map((_, i) => el('i', i === card ? 'is-active' : '')));
+    const { title = '', lead = '', text = '' } = cards[card];
+    this.due = performance.now() + Math.max(patience, READING_MS + LETTER_MS * (title + lead + text).length);
   }
 
   private updateCredit(): void {
-    const { title, artist, source, licence, licenceUrl } = RECORDS[this.activeTrack].score;
+    const { title, artist, source, licence, licenceUrl } = RECORDS[this.at.track].score;
     const link = (text: string, href: string, hint: string) => {
       const a = el('a', undefined, text);
       a.href = href;
@@ -397,111 +484,64 @@ class RioAbiertoTurntableApp {
     );
   }
 
-  private renderCenter(): void {
-    if (this.asking) this.renderQuestion();
-    else if (this.felt !== undefined) this.renderAnswer(this.felt);
-    else this.renderCenterContent(this.activeTrack);
-    this.fitTitle();
-  }
-
-  /** The title grows until its lines reach the edge of the round label. */
-  private fitTitle(): void {
-    const title = this.discContentEl.querySelector<HTMLElement>('.disc-heading')!;
-    const disc = this.discContentEl.parentElement!.getBoundingClientRect();
-    const lines = document.createRange();
-    lines.selectNodeContents(title);
-    const fits = () => [...lines.getClientRects()].every(({ left, right, top, height }) =>
-      [left, right].every((x) => [top + height * .2, top + height * .8].every((y) =>
-        Math.hypot(x - disc.x - disc.width / 2, y - disc.y - disc.height / 2) < disc.width * .473)));
-    for (let size = 100; size >= 50; size -= 2) {
-      title.style.setProperty('--fit', String(size / 1000));
-      if (fits()) return;
-    }
-  }
-
   private goButton(className: string, label: string, target: TrackId): HTMLButtonElement {
-    const button = el('button', className, `${label} →`);
+    const button = el('button', className, label);
     button.type = 'button';
     button.addEventListener('click', () => this.selectTrack(target));
     return button;
   }
 
-  private renderQuestion(): void {
-    const ui = UI_STRINGS[this.lang];
-    const details = el('div', 'disc-details');
-    details.append(el('p', 'disc-lead ask-hint', ui.arrivalHint), el('p', 'disc-copy', ui.arrivalContext),
-      this.goButton('disc-link', ui.arrivalSkip, 'home'));
-    this.discContentEl.replaceChildren(el('h1', 'disc-heading ask-heading', ui.arrivalQuestion), details);
-  }
-
-  /** Meet the visitors where they are, and invite them to come along. */
-  private renderAnswer(feeling: number): void {
-    const ui = UI_STRINGS[this.lang];
-    const details = el('div', 'disc-details');
-    details.append(
-      el('p', 'disc-lead', ui.arrivalInvitations[feeling]),
-      this.goButton('disc-cta', CONTENT[this.lang].sessions.ctaLabel!, 'contact'),
-      this.goButton('disc-link', ui.arrivalAbout, 'method'),
+  private buildQuestion(): HTMLElement {
+    const ui = UI_STRINGS[this.lang], card = el('div', 'card');
+    card.append(
+      el('h1', 'card-title', ui.arrivalQuestion),
+      el('p', 'card-text ask-hint', ui.arrivalHint),
+      this.goButton('card-link', `${ui.arrivalSkip} →`, 'home'),
     );
-    this.discContentEl.replaceChildren(el('h1', 'disc-heading answer-heading', ui.arrivalReplies[feeling]), details);
+    return card;
   }
 
-  private renderCenterContent(id: TrackId): void {
-    const data = CONTENT[this.lang][id];
+  private buildCard({ title, lead, text, go, contact }: Card, spoken: boolean): HTMLElement {
+    const card = el('div', 'card');
+    if (title) card.append(el('h1', spoken ? 'card-title is-spoken' : 'card-title', title));
+    if (lead) card.append(el('p', 'card-lead', lead));
+    if (text) card.append(el('p', 'card-text', text));
+    if (go) card.append(this.goButton('card-go', go.label, go.to));
+    if (contact === 'write') card.append(...this.buildWrite());
+    if (contact === 'address') card.append(...this.buildAddress());
+    return card;
+  }
+
+  private buildWrite(): HTMLElement[] {
+    const mail = el('a', 'card-go', UI_STRINGS[this.lang].writeEmail);
+    mail.href = `mailto:${CONTACT_INFO.email}?subject=Rio%20Abierto%20—%20${encodeURIComponent(CONTACT_INFO.name)}`;
+
+    const instagram = el('a', 'card-link');
+    instagram.href = `https://www.instagram.com/${CONTACT_INFO.instagram}/`;
+    instagram.target = '_blank';
+    instagram.rel = 'noopener';
+    instagram.setAttribute('aria-label', `Instagram: @${CONTACT_INFO.instagram}`);
+    instagram.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="13" height="13" rx="3.8" /><circle cx="8" cy="8" r="3.1" />
+      <circle class="dot" cx="11.7" cy="4.3" r=".9" /></svg>`;
+    instagram.append(`@${CONTACT_INFO.instagram}`);
+    return [mail, instagram];
+  }
+
+  private buildAddress(): HTMLElement[] {
     const ui = UI_STRINGS[this.lang];
-
-    // The record carries only the title. Everything else stands in large type beside it.
-    const details = el('div', 'disc-details');
-    this.discContentEl.replaceChildren(el('h1', 'disc-heading', data.heading), details);
-    if (data.lead) details.append(el('p', 'disc-lead', data.lead));
-    if (data.body) details.append(el('p', 'disc-copy', data.body));
-
-    if (data.items && data.items.length > 0) {
-      const list = el('div', 'disc-sessions');
-      data.items.forEach((item) => {
-        const row = el('div', 'session-row');
-        row.appendChild(el('span', 'session-title', item.title));
-        row.appendChild(el('span', 'session-detail', item.detail));
-        list.appendChild(row);
-      });
-      details.appendChild(list);
-    }
-
-    if (id === 'contact') {
-      const mailLink = el('a', 'contact-primary-btn', `${ui.writeEmail} →`);
-      mailLink.href = `mailto:${CONTACT_INFO.email}?subject=Rio%20Abierto%20—%20${encodeURIComponent(CONTACT_INFO.name)}`;
-
-      const pill = el('div', 'contact-email-pill');
-      const emailSpan = el('span', 'contact-email-text', CONTACT_INFO.email);
-      const copyBtn = el('button', 'copy-mini-btn', ui.copyEmail);
-      copyBtn.type = 'button';
-      copyBtn.addEventListener('click', () => {
-        this.groove.playDetentClick(1.2);
-        void navigator.clipboard?.writeText(CONTACT_INFO.email).catch(() => undefined);
-        copyBtn.textContent = ui.copiedEmail;
-        copyBtn.classList.add('is-copied');
-        window.setTimeout(() => {
-          copyBtn.textContent = UI_STRINGS[this.lang].copyEmail;
-          copyBtn.classList.remove('is-copied');
-        }, 1600);
-      });
-
-      pill.append(emailSpan, copyBtn);
-      details.append(mailLink, pill);
-
-      const instagram = el('a', 'contact-instagram');
-      instagram.href = `https://www.instagram.com/${CONTACT_INFO.instagram}/`;
-      instagram.target = '_blank';
-      instagram.rel = 'noopener';
-      instagram.setAttribute('aria-label', `Instagram: @${CONTACT_INFO.instagram}`);
-      instagram.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">
-        <rect x="1.5" y="1.5" width="13" height="13" rx="3.8" /><circle cx="8" cy="8" r="3.1" />
-        <circle class="dot" cx="11.7" cy="4.3" r=".9" /></svg>`;
-      instagram.append(`@${CONTACT_INFO.instagram}`);
-      details.appendChild(instagram);
-    } else if (data.ctaLabel && data.ctaTarget) {
-      details.append(this.goButton('disc-cta', data.ctaLabel, data.ctaTarget));
-    }
+    const copy = el('button', 'card-link', ui.copyEmail);
+    copy.type = 'button';
+    copy.addEventListener('click', () => {
+      this.groove.playDetentClick(1.2);
+      void navigator.clipboard?.writeText(CONTACT_INFO.email).catch(() => undefined);
+      copy.textContent = ui.copiedEmail;
+      window.setTimeout(() => { copy.textContent = ui.copyEmail; }, 1600);
+    });
+    // A narrow label may break the address after the @.
+    const address = el('p', 'card-text card-address'), [name, place] = CONTACT_INFO.email.split('@');
+    address.append(`${name}@`, el('wbr'), place);
+    return [address, copy];
   }
 }
 
