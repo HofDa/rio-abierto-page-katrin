@@ -31,12 +31,17 @@ names them at the bottom. All of them are cut to length, looped and evened out i
 | Katrin | Piano with layered humming | [Aria of the Goldberg Variations, J. S. Bach](https://commons.wikimedia.org/wiki/File:Kimiko_Ishizaka_-_01_-_Aria.ogg) played by Kimiko Ishizaka, mixed with a separate humming recording | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) for the piano recording |
 | Courses | West African guitar | [West in Africa](https://freemusicarchive.org/music/John_Bartmann/Public_Domain_Soundtrack_Music_Album_One/west-in-africa/) by John Bartmann | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Contact | Klezmer | [Lachaim](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100412) by Kevin MacLeod (incompetech.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Side B | Tek | [2001-tek-REASON](https://www.jamendo.com/track/557290) by Olivier R. | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Side B | Psytrance | [Toy Factory Nightshift](https://www.jamendo.com/track/1539200) by Fortrecs | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Side B | Rockabilly | [Groovester](https://www.jamendo.com/track/1862916) by Simply studio | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 
 To change a record, run `tools/cut_record.py` with another recording. It also writes the score that the river
-and the touch sounds follow. Only use music whose licence allows commercial use and changes.
+and the touch sounds follow. Electronic music in perfect time needs `--steady`. Only use music whose licence allows
+commercial use and changes, and listen for voices from films, which no musician can give away.
 
 ## The hidden side
 
 The brass foot of the tonearm is a button (or press `B`). It turns the record over to side B, with tools to mix the
 music: beat, loop, echo, rewind, drop and a filter. Tap a tool to switch it on, or hold it for as long as you need it.
-Visitors who scratch the record get a hint. The drums are computed in `src/drums.ts`, with a pattern for each record.
+The arrows beside the title (or the arrow keys) reach into a crate with all eight records. Three of them belong to no
+page and are only loaded when somebody puts them on. Visitors who scratch the record get a hint. The drums are computed in `src/drums.ts`, with a pattern for each record.

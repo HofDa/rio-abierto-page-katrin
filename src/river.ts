@@ -73,6 +73,21 @@ const MOODS: Record<ChoreographyId, Mood & { colors: string[] }> = {
     speed: 1, width: .4, crest: .36, silk: .5, chop: .16, surge: 0, rings: .32, meet: 1, sway: .85,
     colors: ['#17304c', '#1a6078', '#279a99', '#7fcdb2', '#ffe6b0', '#ffa257', '#ec5a34'],
   },
+  // Side B, tek: every kick shakes the whole river, under strobe light.
+  scossa: {
+    speed: 2.1, width: .26, crest: .46, silk: .3, chop: .8, surge: 0, rings: 1.25, meet: 0, sway: 1.1,
+    colors: ['#141c26', '#16464a', '#138a5c', '#9ad62f', '#f6ffb0', '#ffd23f', '#ff4f7b'],
+  },
+  // Side B, psytrance: glowing streaks that run on and on, against each other.
+  vortice: {
+    speed: 2.7, width: .36, crest: .44, silk: .95, chop: .34, surge: .22, rings: .7, meet: .55, sway: 1.35,
+    colors: ['#1c1046', '#4a1f96', '#8b35d6', '#22c3c9', '#e8ffd0', '#ff5fb0', '#ff8a2b'],
+  },
+  // Side B, rock: embers and sparks over dark water.
+  scintille: {
+    speed: 1.7, width: .31, crest: .43, silk: .5, chop: .55, surge: .3, rings: .85, meet: 0, sway: 1.2,
+    colors: ['#241019', '#5c1322', '#a81f27', '#e8452b', '#ffe9b8', '#ffb52e', '#ff6a2a'],
+  },
 };
 
 /** Water at rest, and the pool it belongs to. */

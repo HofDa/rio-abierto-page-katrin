@@ -1,11 +1,11 @@
-import type { TrackId } from './data/content';
+import type { RecordId } from './data/content';
 import { Deck, SECONDS_PER_TURN } from './deck.ts';
 import { GROOVES, struckAt, type Drum } from './drums.ts';
 import { FEELINGS, feltAfter } from './feelings.ts';
 import { Ensemble, type Voice } from './instruments.ts';
 import type { Mixer } from './mixer.ts';
 import type { Cut, Hit } from './record.ts';
-import { ensureRecord, getRecord, hasRecord } from './records.ts';
+import { ensureRecord, getRecord, hasRecord, PAGE_RECORDS } from './records.ts';
 
 export interface MusicSyncState {
   /** Continuous across song changes, so waves already in motion fade naturally. */
@@ -55,7 +55,7 @@ export class SynchronizedGrooveEngine {
   private ctx?: AudioContext;
   private ensemble?: Ensemble;
   private deck = new Deck();
-  private track: TrackId = 'home';
+  private track: RecordId = 'home';
   private playing = true;
   private speedMode: 33 | 45 = 33;
   private soundOn = false;
@@ -188,7 +188,7 @@ export class SynchronizedGrooveEngine {
         this.deck.connect(this.ctx, this.ensemble.recordInput);
         this.mixer = this.ensemble.mixer;
         this.mixer.setFilter(this.filter);
-        this.mixer.setBeat(this.tools.has('beat'));
+        this.makeRoom();
         this.mixer.setEcho(this.tools.has('echo'));
         this.mixer.setPace(this.pace);
         this.ctx.onstatechange = () => this.updateClock();
@@ -215,9 +215,10 @@ export class SynchronizedGrooveEngine {
   async preload(fetchOthers = false) {
     const target = this.track;
     await ensureRecord(target);
+    // Somebody has reached for another record in the meantime.
+    if (this.track !== target) return;
     if (await this.deck.load(target, () => this.arrive()) && (fetchOthers || this.soundOn)) {
-      const others = (['home', 'method', 'about', 'sessions', 'contact'] as TrackId[]).filter((id) => id !== target);
-      void this.deck.fetchAll(others);
+      void this.deck.fetchAll(PAGE_RECORDS.filter((id) => id !== target));
     }
   }
 
@@ -254,12 +255,14 @@ export class SynchronizedGrooveEngine {
     this.onSoundStateChange?.(this.isSoundActive(), this.soundArmed);
   }
 
-  setTrack(next: TrackId) {
+  /** Put on another record. With some patience, those that are only flipped past are never loaded. */
+  setTrack(next: RecordId, patience = 0) {
     if (next === this.track) return;
     this.endScratch();
     this.release();
     this.previousBeats += this.cut.beatAt(this.position());
     this.track = next;
+    this.makeRoom();
     this.deck.stop(.07);
     this.ensemble?.fadeVoices(.3);
     this.waiting = true;
@@ -273,7 +276,11 @@ export class SynchronizedGrooveEngine {
         this.previousBeats -= this.cut.beatAt(0);
       });
     }
-    if (this.soundOn || this.soundArmed) void this.preload(this.soundOn);
+    const load = () => {
+      if (this.track === next && (this.soundOn || this.soundArmed)) void this.preload(this.soundOn);
+    };
+    if (patience) setTimeout(load, patience);
+    else load();
     this.playDetentClick(.95);
   }
 
@@ -414,12 +421,17 @@ export class SynchronizedGrooveEngine {
     }
     this.mark(tool, on);
     if (tool === 'beat') {
-      this.mixer?.setBeat(on);
+      this.makeRoom();
       this.step = undefined;
       clearInterval(this.drummer);
       if (on) this.drummer = setInterval(() => this.drum(), 50);
       else this.hush();
     }
+  }
+
+  /** The record steps back for our bass drum. One that brings its own stays in front. */
+  private makeRoom() {
+    this.mixer?.setBeat(this.tools.has('beat') && GROOVES[this.track].kick !== undefined);
   }
 
   /** When the notes on this beat will begin, on the clock. */

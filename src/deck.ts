@@ -1,4 +1,4 @@
-import type { TrackId } from './data/content';
+import type { RecordId } from './data/content';
 import type { Cut } from './record.ts';
 
 // The record is cut at 33⅓ RPM. A given arc covers the same music at either speed.
@@ -59,7 +59,7 @@ function playhead({ time, position, from, rate, hold }: Stroke, now: number) {
 export class Deck {
   private ctx?: AudioContext;
   private out?: AudioNode;
-  private files = new Map<TrackId, Download>();
+  private files = new Map<RecordId, Download>();
   private changes = 0;
   private record?: Sides;
   private groove?: Sound;
@@ -77,7 +77,7 @@ export class Deck {
     return this.record !== undefined;
   }
 
-  private fetch(track: TrackId): Download {
+  private fetch(track: RecordId): Download {
     const known = this.files.get(track);
     if (known) return known;
     let open!: (sides: Promise<Sides>) => void;
@@ -142,7 +142,7 @@ export class Deck {
   }
 
   /** Change the record. Tells when its opening can be heard, and again when all of it is there. */
-  async load(track: TrackId, heard: () => void): Promise<boolean> {
+  async load(track: RecordId, heard: () => void): Promise<boolean> {
     const change = ++this.changes;
     this.record = undefined;
     const { opening, whole } = this.fetch(track);
@@ -166,7 +166,7 @@ export class Deck {
   }
 
   /** Bring the other records closer, one after the other, so that changing them is quick. */
-  async fetchAll(tracks: TrackId[]) {
+  async fetchAll(tracks: RecordId[]) {
     const { connection } = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
     if (connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? '')) return;
     for (const track of tracks) await this.fetch(track).whole.catch(() => undefined);

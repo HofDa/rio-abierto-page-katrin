@@ -78,7 +78,7 @@ export class Mixer {
     this.high.Q.setTargetAtTime(turn > 0 ? -3 + 6 * Math.min(1, depth * 3) : -3, now, .03);
   }
 
-  /** Makes room for the drums. */
+  /** Makes room for a bass drum that is not on the record. */
   setBeat(on: boolean) {
     this.record.gain.setTargetAtTime(on ? BACKING : 1, this.ctx.currentTime, .06);
   }

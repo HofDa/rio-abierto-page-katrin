@@ -2,12 +2,18 @@ export type Lang = 'de' | 'it' | 'en';
 
 export type TrackId = 'home' | 'method' | 'about' | 'sessions' | 'contact';
 
+/** Every page has a record of its own. Three more wait in the crate on side B. */
+export type RecordId = TrackId | 'tek' | 'psytrance' | 'rock';
+
 export type ChoreographyId =
   | 'apertura'
   | 'corrente'
   | 'raccolta'
   | 'pulsazione'
-  | 'incontro';
+  | 'incontro'
+  | 'scossa'
+  | 'vortice'
+  | 'scintille';
 
 /** One thought at a time. The cards of a page follow each other on the label of the record. */
 export interface Card {
@@ -66,21 +72,30 @@ export interface UiStrings {
   filterHigh: string;
   filterOpen: string;
   resetMix: string;
+  previousRecord: string;
+  nextRecord: string;
   checkIn: string;
   shortcutsLabel: string;
   shortcuts: string;
 }
 
-export interface TrackMeta {
-  id: TrackId;
-  number: string;
+/** What a record brings along: the character of its river, and its colours. */
+export interface RecordMeta {
+  id: RecordId;
+  /** What kind of music it is, in a word that all three languages share. */
+  style: string;
   choreography: ChoreographyId;
-  /** Tonearm landing angle in degrees for this track */
+  /** Tonearm landing angle in degrees for this record */
   tonearmDeg: number;
   /** Distinct vibrant warm LED & vinyl accent tint */
   accentHex: string;
   /** Secondary warm ambient aura tint for the plinth glow */
   glowHex: string;
+}
+
+export interface TrackMeta extends RecordMeta {
+  id: TrackId;
+  number: string;
 }
 
 export const CONTACT_INFO = {
@@ -108,6 +123,7 @@ export const TRACKS: TrackMeta[] = [
   {
     id: 'home',
     number: '01',
+    style: 'Bossa nova',
     choreography: 'apertura',
     tonearmDeg: 23.2,
     accentHex: '#ff5d3a',
@@ -116,6 +132,7 @@ export const TRACKS: TrackMeta[] = [
   {
     id: 'method',
     number: '02',
+    style: 'Jazz',
     choreography: 'corrente',
     tonearmDeg: 24.0,
     accentHex: '#f59f1d',
@@ -124,6 +141,7 @@ export const TRACKS: TrackMeta[] = [
   {
     id: 'about',
     number: '03',
+    style: 'Piano',
     choreography: 'raccolta',
     tonearmDeg: 24.8,
     accentHex: '#e6426d',
@@ -132,6 +150,7 @@ export const TRACKS: TrackMeta[] = [
   {
     id: 'sessions',
     number: '04',
+    style: 'Afro',
     choreography: 'pulsazione',
     tonearmDeg: 25.7,
     accentHex: '#1fa37c',
@@ -140,11 +159,26 @@ export const TRACKS: TrackMeta[] = [
   {
     id: 'contact',
     number: '05',
+    style: 'Klezmer',
     choreography: 'incontro',
     tonearmDeg: 26.6,
     accentHex: '#f06c2e',
     glowHex: '#ff9e57',
   },
+];
+
+const [HOME, METHOD, ABOUT, SESSIONS, CONTACT] = TRACKS;
+
+/** All records in the order of the crate. The loud ones stand between the records of the pages. */
+export const CRATE: RecordMeta[] = [
+  HOME,
+  { id: 'tek', style: 'Tek', choreography: 'scossa', tonearmDeg: 23.6, accentHex: '#b7e23a', glowHex: '#ffd23f' },
+  METHOD,
+  { id: 'psytrance', style: 'Psytrance', choreography: 'vortice', tonearmDeg: 24.4, accentHex: '#c04dff', glowHex: '#ff5fb0' },
+  ABOUT,
+  { id: 'rock', style: 'Rock', choreography: 'scintille', tonearmDeg: 25.2, accentHex: '#ff3d2e', glowHex: '#ff8a2b' },
+  SESSIONS,
+  CONTACT,
 ];
 
 export const UI_STRINGS: Record<Lang, UiStrings> = {
@@ -194,9 +228,11 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     filterHigh: 'Höhen',
     filterOpen: 'offen',
     resetMix: 'Mix zurücksetzen',
+    previousRecord: 'Vorige Platte',
+    nextRecord: 'Nächste Platte',
     checkIn: 'Wie fühlst du dich?',
     shortcutsLabel: 'Tastenkürzel',
-    shortcuts: '1–5 Seiten · ← → Karten · Leertaste Pause · M Klang · B Mischpult · L Sprache',
+    shortcuts: '1–5 Seiten · ← → Karten, auf der B-Seite Platten · Leertaste Pause · M Klang · B Mischpult · L Sprache',
   },
   it: {
     htmlTitle: 'Katrin Unterhofer — Istruttrice Certificata Rio Abierto',
@@ -244,9 +280,11 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     filterHigh: 'Alti',
     filterOpen: 'aperto',
     resetMix: 'Azzera mix',
+    previousRecord: 'Disco precedente',
+    nextRecord: 'Disco successivo',
     checkIn: 'Cosa senti oggi?',
     shortcutsLabel: 'Scorciatoie',
-    shortcuts: '1–5 pagine · ← → schede · Spazio pausa · M suono · B mixer · L lingua',
+    shortcuts: '1–5 pagine · ← → schede, sul lato B dischi · Spazio pausa · M suono · B mixer · L lingua',
   },
   en: {
     htmlTitle: 'Katrin Unterhofer — Certified Rio Abierto Trainer',
@@ -294,9 +332,11 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     filterHigh: 'Highs',
     filterOpen: 'open',
     resetMix: 'Reset mix',
+    previousRecord: 'Previous record',
+    nextRecord: 'Next record',
     checkIn: 'How do you feel?',
     shortcutsLabel: 'Keyboard shortcuts',
-    shortcuts: '1–5 pages · ← → cards · Space pause · M sound · B mixer · L language',
+    shortcuts: '1–5 pages · ← → cards, on side B records · Space pause · M sound · B mixer · L language',
   },
 };
 

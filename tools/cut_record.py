@@ -20,11 +20,13 @@ import numpy as np
 import pyloudnorm
 import soundfile
 from beat_this.inference import File2Beats
+from scipy.signal import butter, sosfilt
 
 RATE = 44100
 EAR = 22050  # sample rate for listening, which is all in mono
 HOP = 256
 TAIL = 6  # seconds of the loop's beginning repeated behind its end
+EARLY = .012  # notes begin this long before their beat, like in src/audio.ts
 RECORDS = pathlib.Path(__file__).parent.parent / 'assets' / 'records'
 
 
@@ -52,6 +54,43 @@ def keep_time(heard, gap, earliest):
             gap += .25 * (nearest - beats[-1] - gap)
             expected = nearest
         beats.append(expected)
+
+
+def lay_grid(heard, sound):
+    """A machine keeps perfect time. Find its exact tempo, and where in the beat its bass drum strikes."""
+    step = 32
+    # The click of the beater stands out here, while the bass often rolls on without a gap.
+    click = sosfilt(butter(2, (300, 3000), 'band', fs=EAR, output='sos'), listen(sound))
+    level = np.sqrt(np.add.reduceat(click ** 2, np.arange(0, len(click) - step, step)) / step)
+    rise = np.maximum(0, np.diff(level))
+    times = np.arange(len(rise)) * step / EAR
+    near = np.polyfit(np.arange(len(heard)), heard, 1)[0]
+    rates = np.linspace(.99, 1.01, 1001) / near
+    bpm = 60 * rates[np.argmax([abs(np.exp(-2j * np.pi * rate * times) @ rise) for rate in rates])]
+    if abs(bpm - round(bpm)) < .05:
+        bpm = round(bpm)
+    rate = bpm / 60
+    # Lay all beats on top of each other, and look for the attack around the beats that were heard.
+    middle = np.angle(np.exp(2j * np.pi * heard * rate).mean()) / 2 / np.pi
+    bins = round(500 / rate)
+    place = ((times * rate - middle + .5) % 1 * bins).astype(int)
+    beat = np.bincount(place, level[:-1], bins) / np.bincount(place, minlength=bins)
+    near = beat[round(.3 * bins):round(.7 * bins)]
+    steepest = int(np.argmax(near[3:] - near[:-3]))
+    low, high = near[max(0, steepest - 8):steepest + 1].min(), near[steepest:steepest + 6].max()
+    foot = steepest + int(np.argmax(near[steepest:steepest + 6] > low + .3 * (high - low)))
+    first = (middle - .5 + (foot + round(.3 * bins)) / bins) / rate + EARLY
+    first += round((heard[0] - first) * rate) / rate
+    print(f'grid {bpm:.3f} bpm, {1000 * np.median((heard - first + .5 / rate) % (1 / rate) - .5 / rate):.0f} ms from what was heard')
+    return first + np.arange(int((heard[-1] - first) * rate) + 1) / rate
+
+
+def pounding(mono, beats, hits):
+    """A rolling bass hides the bass drum of a machine, although it strikes on every beat of the loud parts."""
+    low = sosfilt(butter(4, 130, 'low', fs=EAR, output='sos'), mono)
+    loud = [np.sqrt(np.mean(low[int(a * EAR):int(b * EAR)] ** 2)) for a, b in zip(beats, beats[1:])]
+    kicks = [[round(beat, 2), 0, 1, 0] for beat, level in zip(beats, loud) if level > .4 * np.median(loud)]
+    return sorted(kicks + [hit for hit in hits if hit[1]])
 
 
 def find_loop(mono, bars, seconds, earliest):
@@ -155,8 +194,10 @@ def main():
     ask.add_argument('--choice', type=int, default=0, help='take another loop, 0 is the closest match')
     ask.add_argument('--bpm', type=float, help='tempo, if it is not heard correctly')
     ask.add_argument('--meter', type=int, help='beats per bar, counted from the first beat, if they are not heard correctly')
+    ask.add_argument('--steady', action='store_true', help='electronic music in perfect time')
     ask.add_argument('--half', action='store_true', help='count only every other beat of a very fast piece')
     ask.add_argument('--loudness', type=float, default=-16)
+    ask.add_argument('--soften', action='store_true', help='hold back single peaks that keep a recording too quiet')
     ask.add_argument('--out', type=pathlib.Path, default=RECORDS)
     for name in ('title', 'artist', 'source', 'licence', 'licence-url'):
         ask.add_argument('--' + name, required=True)
@@ -169,6 +210,8 @@ def main():
     beats = beats[beats >= args.start - .05]
     first_sound = float(np.argmax(np.abs(sound).max(1) > .02 * np.abs(sound).max())) / RATE
     beats = keep_time(beats, 60 / args.bpm if args.bpm else float(np.median(np.diff(beats))), max(args.start, first_sound))
+    if args.steady:
+        beats = lay_grid(beats, sound)
     meter = args.meter or int(np.bincount(np.diff(np.searchsorted(beats, downbeats - .02))).argmax())
     # The first beat of the bar is where most downbeats were heard, unless the bars are counted by hand.
     ones = np.searchsorted(beats, downbeats[downbeats >= beats[0] - .05] - .05) % meter
@@ -185,10 +228,11 @@ def main():
     print('loops', [(round(score, 3), round(bars[i], 1), round(bars[j], 1)) for score, i, j in loops[:6]])
     _, i, j = loops[args.choice]
     a, b = round(bars[i] * RATE), round(bars[j] * RATE)
-    # Let the bar before the loop fade in under the last moments before it closes.
-    blend = round(.03 * RATE)
+    # Let the bar before the loop fade in under the last moments before it closes, and before a drum machine strikes.
+    blend, ready = round(.03 * RATE), round(2 * EARLY * RATE) if args.steady else 0
     fade = np.linspace(0, np.pi / 2, blend)[:, None]
-    cut = np.concatenate([sound[:b], sound[a:a + TAIL * RATE]])
+    cut = np.concatenate([sound[:b - ready], sound[a - ready:a + TAIL * RATE]])
+    a, b = a - ready, b - ready
     cut[b - blend:b] = sound[b - blend:b] * np.cos(fade) + sound[a - blend:a] * np.sin(fade)
     cut[:200] *= np.linspace(0, 1, 200)[:, None]
 
@@ -196,8 +240,17 @@ def main():
     gain = 10 ** ((args.loudness - meterman.integrated_loudness(cut)) / 20)
     peak = np.abs(librosa.resample(cut.T, orig_sr=RATE, target_sr=4 * RATE)).max()
     ceiling = 10 ** (-1.5 / 20)
-    cut *= min(gain, ceiling / peak)
-    print(f'loudness {meterman.integrated_loudness(cut):.1f} LUFS, peak {20 * np.log10(peak * min(gain, ceiling / peak)):.1f} dB')
+    if args.soften and gain * peak > ceiling:
+        limiter = f'volume={gain},alimiter=limit={.92 * ceiling}:attack=3:release=60:level=0:latency=1'
+        shape = ['-f', 'f32le', '-ac', '2', '-ar', str(RATE)]
+        softer = subprocess.run(['ffmpeg', '-v', 'error', *shape, '-i', '-', '-af', limiter, *shape, '-'],
+                                input=cut.astype(np.float32).tobytes(), capture_output=True, check=True).stdout
+        softer = np.frombuffer(softer, np.float32).reshape(-1, 2)
+        assert softer.shape == cut.shape
+        cut = softer.copy()
+    else:
+        cut *= min(gain, ceiling / peak)
+    print(f'loudness {meterman.integrated_loudness(cut):.1f} LUFS, peak {20 * np.log10(np.abs(cut).max()):.1f} dB')
 
     args.out.mkdir(parents=True, exist_ok=True)
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ac', '2', '-ar', str(RATE), '-i', '-', '-map_metadata', '-1',
@@ -207,11 +260,14 @@ def main():
     beats = [round(float(beat), 3) for beat in beats[beats <= bars[j] + .01]]
     mono = listen(cut[:round((beats[-1] + 1) * RATE)].astype(np.float32))
     tuning, chords = harmony(mono, beats)
+    hits = strikes(mono, beats[-1])
+    if args.steady:
+        hits = pounding(mono, beats, hits)
     score = {
         'title': args.title, 'artist': args.artist, 'source': args.source,
         'licence': args.licence, 'licenceUrl': args.licence_url,
         'bpm': round(60 / float(np.median(np.diff(beats)))), 'meter': meter, 'tuning': round(tuning, 2),
-        'beats': beats, 'loopFrom': i * meter, 'chords': chords, 'hits': strikes(mono, beats[-1]),
+        'beats': beats, 'loopFrom': i * meter, 'chords': chords, 'hits': hits,
     }
     (args.out / f'{args.page}.json').write_text(json.dumps(score, ensure_ascii=False, separators=(',', ':')) + '\n')
     print(args.page, score['bpm'], 'bpm', meter, 'beats, loop', beats[i * meter], '–', beats[-1], 'tuning', score['tuning'],

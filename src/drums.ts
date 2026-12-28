@@ -1,4 +1,4 @@
-import type { TrackId } from './data/content';
+import type { RecordId } from './data/content';
 
 export type Drum = 'kick' | 'clap' | 'shaker' | 'conga' | 'wave';
 
@@ -11,7 +11,7 @@ interface Groove extends Partial<Record<Drum, string>> {
   swing?: number;
 }
 
-export const GROOVES: Record<TrackId, Groove> = {
+export const GROOVES: Record<RecordId, Groove> = {
   // Bossa at a walking pace: a relaxed beat to nod along.
   home: {
     kick: '9..4....9.....5.',
@@ -43,10 +43,26 @@ export const GROOVES: Record<TrackId, Groove> = {
     clap: '....7.......7...',
     shaker: '..6...6...6...6.',
   },
+  // These three bring a bass drum that is hard to beat. We add claps, a shaker and rolling hands.
+  tek: {
+    clap: '....8.......8.......8.......8.66',
+    shaker: '..8...8...8...8...8...8...8.6.8.',
+    conga: '...5..6....5..6....5..6..5.5.7..',
+  },
+  psytrance: {
+    clap: '....7.......7..4',
+    shaker: '4.8.4.8.4.8.4.86',
+    conga: '......6..5....6.....6.6..5.5..7.',
+  },
+  rock: {
+    clap: '....9.......9..6',
+    shaker: '9.7.9.7.9.7.9.7.',
+    conga: '......8..6....68',
+  },
 };
 
 /** The drums struck at this quarter of a beat, counted from the start of the record. */
-export function struckAt(track: TrackId, step: number): [drum: Drum, volume: number][] {
+export function struckAt(track: RecordId, step: number): [drum: Drum, volume: number][] {
   const struck: [Drum, number][] = [];
   for (const drum of ['kick', 'clap', 'shaker', 'conga'] as const) {
     const line = GROOVES[track][drum];

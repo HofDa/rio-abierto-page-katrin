@@ -3,7 +3,7 @@ import test from 'node:test';
 import { FEELINGS } from '../src/feelings.ts';
 import { River } from '../src/river.ts';
 
-const MOODS = ['apertura', 'corrente', 'raccolta', 'pulsazione', 'incontro'];
+const MOODS = ['apertura', 'corrente', 'raccolta', 'pulsazione', 'incontro', 'scossa', 'vortice', 'scintille'];
 const frame = values => ({
   size: 800, beat: 0, spin: 0, mood: 'apertura', breath: .4, accent: .2, rest: 0, still: false, ...values,
 });

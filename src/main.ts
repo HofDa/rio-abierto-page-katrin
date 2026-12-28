@@ -5,10 +5,13 @@ import {
   cardsOfPage,
   CONTACT_INFO,
   CONTENT,
+  CRATE,
   TRACKS,
   UI_STRINGS,
   type Card,
   type Lang,
+  type RecordId,
+  type RecordMeta,
   type TrackId,
   type TrackMeta,
 } from './data/content';
@@ -43,6 +46,8 @@ const READING_MS = 4200;
 const FELT_READING_MS = 8500;
 const LETTER_MS = 38;
 const PATIENCE_MS = 22000;
+/** Whoever flips through the crate faster than this does not want to hear the records in between. */
+const FLIPPING_MS = 260;
 /** Whoever has turned the record this far by hand gets a hint that it has another side. */
 const CURIOUS_TURNS = .5;
 
@@ -54,6 +59,8 @@ function detectInitialTrack(): TrackId | null {
 class RioAbiertoTurntableApp {
   private lang: Lang = detectInitialLang();
   private at: Place = { track: 'home', card: 0 };
+  /** What lies on the platter: the record of the page, or one from the crate on side B. */
+  private record: RecordId = 'home';
 
   private groove: SynchronizedGrooveEngine;
   private engine: Turntable;
@@ -76,6 +83,10 @@ class RioAbiertoTurntableApp {
   private discContentEl = document.getElementById('disc-content') as HTMLElement;
   private brandSubEl = document.getElementById('brand-sub') as HTMLElement;
   private tonearmEl = document.getElementById('tonearm-arm') as unknown as SVGGElement;
+  private crateEl = document.getElementById('crate') as HTMLElement;
+  private crateStyleEl = document.getElementById('crate-style') as HTMLElement;
+  private crateBackBtn = document.getElementById('crate-back') as HTMLButtonElement;
+  private crateOnBtn = document.getElementById('crate-on') as HTMLButtonElement;
   private songCreditEl = document.getElementById('song-credit') as HTMLElement;
   private sideBEl = document.getElementById('side-b') as HTMLElement;
   private sideBtn = document.getElementById('side-btn') as unknown as SVGGElement;
@@ -320,6 +331,9 @@ class RioAbiertoTurntableApp {
     });
 
     this.soundBtn.addEventListener('click', () => this.toggleSound());
+
+    this.crateBackBtn.addEventListener('click', () => this.changeRecord(-1));
+    this.crateOnBtn.addEventListener('click', () => this.changeRecord(1));
   }
 
   /** Browser Back and Forward follow visited tracks, and direct hashes open straight to that page. */
@@ -532,7 +546,7 @@ class RioAbiertoTurntableApp {
   /** On the hidden side the light follows the drums. */
   private lightClub(sync: MusicSyncState): void {
     if (!this.flipped) return;
-    this.sideB?.count(sync, CREDITS[this.at.track].meter);
+    this.sideB?.count(sync, CREDITS[this.record].meter);
     const beat = this.groove.uses('beat') || this.groove.uses('drop');
     const strength = sync.landed ? 1.6 : beat ? Math.max(0, ...sync.hits.map((h) => (h.pulse === 'kick' ? h.strength : 0))) : 0;
     if (strength < .3 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -599,7 +613,7 @@ class RioAbiertoTurntableApp {
   /** The arm rests beside the record until the needle comes down. */
   private placeArm(): void {
     this.shell.classList.toggle('is-parked', this.asking && !this.groove.isSoundActive());
-    this.tonearmEl.style.setProperty('--arm', `${this.getTrackMeta(this.at.track).tonearmDeg}deg`);
+    this.tonearmEl.style.setProperty('--arm', `${this.recordMeta.tonearmDeg}deg`);
   }
 
   private syncPlayUI(): void {
@@ -615,6 +629,7 @@ class RioAbiertoTurntableApp {
     this.soundBtn.classList.toggle('is-active', active);
     this.soundBtn.classList.toggle('is-armed', armed);
     this.soundBtn.classList.toggle('is-loading', this.groove.isLoading());
+    this.crateEl.classList.toggle('is-loading', this.groove.isLoading());
     this.soundBtn.setAttribute('aria-pressed', String(active || armed));
     this.placeArm();
   }
@@ -659,6 +674,10 @@ class RioAbiertoTurntableApp {
     this.backBtn.setAttribute('aria-label', ui.previous);
     this.onBtn.setAttribute('aria-label', ui.next);
     this.sideBtn.setAttribute('aria-label', ui.sideB);
+    for (const [button, label] of [[this.crateBackBtn, ui.previousRecord], [this.crateOnBtn, ui.nextRecord]] as const) {
+      button.setAttribute('aria-label', label);
+      button.title = label;
+    }
     this.sideB?.translate(ui.sideA, ui.filterLow, ui.filterHigh, ui.filterOpen, ui.resetMix);
 
     this.langButtons.forEach((btn) => {
@@ -683,7 +702,7 @@ class RioAbiertoTurntableApp {
     this.groove.unlockIfArmed();
     this.stopAsking();
     this.flip(false);
-    const same = id === this.at.track;
+    const same = id === this.at.track && id === this.record;
     this.at = { track: id, card: 0 };
     if (same && !wasAsking) {
       this.engine.setChoreography(this.getTrackMeta(id).choreography, true);
@@ -692,26 +711,34 @@ class RioAbiertoTurntableApp {
     this.showCard();
   }
 
-  /** Put on the record of a page: its music, its colours and the character of its river. */
-  private applyTrack(id: TrackId, animate: boolean, pushUrl = true): void {
-    const meta = this.getTrackMeta(id);
-
+  /** Open a page. Its record comes along. */
+  private applyTrack(id: TrackId, animate: boolean, pushUrl = true, patience = 0): void {
     this.shell.dataset.track = id;
-    document.documentElement.style.setProperty('--track-accent', meta.accentHex);
-    document.documentElement.style.setProperty('--track-glow', meta.glowHex);
-
     this.syncChannelSelection();
     this.syncDocumentMeta();
+    this.putOn(id, animate, patience);
+    this.syncUrl(pushUrl);
+  }
+
+  private get recordMeta(): RecordMeta {
+    return CRATE.find(({ id }) => id === this.record)!;
+  }
+
+  /** Put on a record: its music, its colours and the character of its river. */
+  private putOn(id: RecordId, animate: boolean, patience = 0): void {
+    this.record = id;
+    const meta = this.recordMeta;
+    document.documentElement.style.setProperty('--track-accent', meta.accentHex);
+    document.documentElement.style.setProperty('--track-glow', meta.glowHex);
 
     // Glide SVG brass tonearm smoothly across the turntable vinyl grooves
     this.placeArm();
 
     // Switch the music and the character of the river together
-    this.groove.setTrack(id);
+    this.groove.setTrack(id, patience);
     this.engine.setChoreography(meta.choreography, animate);
 
     this.updateCredit();
-    this.syncUrl(pushUrl);
   }
 
   private cardsOf({ track, felt }: Place): Card[] {
@@ -760,12 +787,18 @@ class RioAbiertoTurntableApp {
     else this.cards.turn(direction, this.stepTo(this.neighbour(direction), direction));
   }
 
-  /** On the hidden side the arrow keys put on the next record. */
+  /** Reach into the crate. The record of a page brings its page along for later. */
   private changeRecord(direction: Direction): void {
-    const index = TRACKS.findIndex(({ id }) => id === this.at.track);
-    this.at = { track: TRACKS[(index + direction + TRACKS.length) % TRACKS.length].id, card: 0 };
-    this.applyTrack(this.at.track, true);
-    this.showCard();
+    const index = CRATE.findIndex(({ id }) => id === this.record);
+    const { id, style } = CRATE[(index + direction + CRATE.length) % CRATE.length];
+    const page = TRACKS.find((track) => track.id === id);
+    this.groove.unlockIfArmed();
+    if (page) {
+      this.at = { track: page.id, card: 0 };
+      this.applyTrack(page.id, true, true, FLIPPING_MS);
+      this.showCard();
+    } else this.putOn(id, true, FLIPPING_MS);
+    this.ringText.say(style, 3);
   }
 
   /** The cards of a page follow each other with the music, unless somebody is busy with one of them. */
@@ -822,7 +855,10 @@ class RioAbiertoTurntableApp {
   }
 
   private updateCredit(): void {
-    const { title, artist, source, licence, licenceUrl } = CREDITS[this.at.track];
+    const { title, artist, source, licence, licenceUrl } = CREDITS[this.record];
+    const { style } = this.recordMeta;
+    const place = CRATE.findIndex(({ id }) => id === this.record) + 1;
+    this.crateStyleEl.replaceChildren(`${style} `, el('span', 'crate-count', `${place}/${CRATE.length}`));
     const link = (text: string, href: string, hint: string) => {
       const a = el('a', undefined, text);
       a.href = href;

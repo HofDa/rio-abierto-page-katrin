@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SynchronizedGrooveEngine } from '../src/audio.ts';
-import { drumSamples } from '../src/drums.ts';
-import { RECORDS } from '../src/records.ts';
+import { drumSamples, GROOVES } from '../src/drums.ts';
+import { CRATE, TRACKS } from '../src/data/content.ts';
+import { PAGE_RECORDS, RECORDS } from '../src/records.ts';
 
 const near = (a, b, within = 1e-6) => assert.ok(Math.abs(a - b) < within, a + ' should equal ' + b);
 
@@ -58,9 +59,13 @@ for (const [id, cut] of Object.entries(RECORDS)) {
   });
 }
 
-test('the five records come from different corners', () => {
+test('all records come from different corners, and every one of them waits in the crate', () => {
   const scores = Object.values(RECORDS).map(cut => cut.score);
-  assert.equal(new Set(scores.map(score => score.title)).size, 5);
+  assert.equal(new Set(scores.map(score => score.title)).size, 8);
+  assert.deepEqual(CRATE.map(({ id }) => id).sort(), Object.keys(RECORDS).sort());
+  assert.equal(new Set(CRATE.map(({ style }) => style)).size, 8);
+  // The other three are heavy, and only loaded when somebody puts them on.
+  assert.deepEqual(PAGE_RECORDS, TRACKS.map(({ id }) => id));
 });
 
 function silentEngine(t) {
@@ -253,7 +258,7 @@ test('the drums strike on the beats that were really played, and stop when they 
   const struck = [];
   engine.mixer = {
     hit: (drum, volume, at) => struck.push({ drum, volume, at }), hush() { struck.hushed = struck.length; },
-    setFilter() {}, setBeat() {}, setEcho() {}, setPace() {}, rise() {}, landed() {},
+    setFilter() {}, setBeat(back) { this.back = back; }, setEcho() {}, setPace() {}, rise() {}, landed() {},
   };
   for (const track of Object.keys(RECORDS)) {
     engine.setTrack(track);
@@ -262,7 +267,11 @@ test('the drums strike on the beats that were really played, and stop when they 
     advance(300);
     struck.length = 0;
     advance(12000);
-    const cut = RECORDS[track], kicks = struck.filter(({ drum }) => drum === 'kick');
+    // The records without a page have a strong bass drum of their own.
+    const cut = RECORDS[track], own = GROOVES[track].kick === undefined;
+    if (own) assert.ok(cut.hitsBetween(20, 30).filter(({ pulse }) => pulse === 'kick').length > 15);
+    assert.equal(engine.mixer.back, !own);
+    const kicks = struck.filter(({ drum }) => drum === (own ? 'clap' : 'kick'));
     assert.ok(kicks.length >= 6, track + ' has ' + kicks.length + ' kicks');
     for (const { at } of kicks) {
       const quarter = cut.beatAt(engine.positionAt(at) + .012) * 4;
