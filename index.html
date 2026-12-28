@@ -77,8 +77,8 @@
         <span class="plinth-screw screw-br" aria-hidden="true"></span>
 
         <!-- Engraved Plinth Telemetry: Bottom Left (Desktop) -->
-        <aside class="plinth-readout readout-left" aria-hidden="true">
-          <div class="vu-meter" id="vu-meter">
+        <aside class="plinth-readout readout-left">
+          <div class="vu-meter" id="vu-meter" aria-hidden="true">
             <span class="vu-bar"></span>
             <span class="vu-bar"></span>
             <span class="vu-bar"></span>
@@ -88,8 +88,8 @@
             <span class="vu-bar"></span>
           </div>
           <div class="readout-lines">
-            <span class="readout-kicker" id="choreo-kicker">CHOREOGRAPHY</span>
-            <span class="readout-value" id="choreo-readout">01 · ÖFFNUNG</span>
+            <span class="readout-kicker" id="choreo-readout" aria-hidden="true">01 · ÖFFNUNG</span>
+            <span class="song-credit" id="song-credit"></span>
           </div>
         </aside>
 
@@ -169,7 +169,7 @@
             <circle class="river-surface" r="588" fill="transparent" />
 
             <!-- ===================================================
-                 INNER SPINNING TURNTABLE PLATTER (R = 0..390)
+                 TURNTABLE PLATTER (R = 0..390)
                  =================================================== -->
             <g class="platter-chassis">
               <circle cy="4" r="418" fill="url(#platter-shade)" pointer-events="none" />
@@ -178,41 +178,12 @@
               <circle cx="0" cy="0" r="374" fill="#1F0A14" />
             </g>
 
-            <!-- Rotating Turntable Platter Group (Strobe Rim + Colored Vinyl + Grooves) -->
-            <g id="turntable-platter-rotator">
-              <!-- Stroboscopic platter bevel dots -->
-              <g id="strobe-dots-layer"></g>
+            <!-- The dots on the rim show how the platter turns -->
+            <g id="strobe-dots-layer"></g>
 
-              <!-- Vinyl platter base -->
-              <circle cx="0" cy="0" r="372" fill="url(#vinyl-surface)" />
-
-              <!-- Concentric micro-grooves & rotating golden glint arcs -->
-              <g id="vinyl-grooves-layer"></g>
-
-              <!-- Beat-synchronized pulsing vinyl groove halos -->
-              <circle
-                id="vinyl-pulse-outer"
-                cx="0"
-                cy="0"
-                r="342"
-                fill="none"
-                stroke="#FFB84D"
-                stroke-width="1.6"
-                stroke-dasharray="6 9"
-                stroke-opacity="0.38"
-              />
-              <circle
-                id="vinyl-pulse-inner"
-                cx="0"
-                cy="0"
-                r="282"
-                fill="none"
-                stroke="#FF7D59"
-                stroke-width="1.4"
-                stroke-dasharray="14 10"
-                stroke-opacity="0.42"
-              />
-            </g>
+            <!-- Vinyl, with grooves and glints that stay still like light on a real record -->
+            <circle cx="0" cy="0" r="372" fill="url(#vinyl-surface)" />
+            <g id="vinyl-grooves-layer"></g>
 
             <!-- Fixed overhead studio sheen on vinyl ring -->
             <path

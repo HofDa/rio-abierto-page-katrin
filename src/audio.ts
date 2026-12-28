@@ -1,8 +1,9 @@
 import type { TrackId } from './data/content';
+import { Deck, SECONDS_PER_TURN } from './deck.ts';
 import { FEELINGS, feltAfter } from './feelings.ts';
-import { Ensemble } from './instruments.ts';
-import { arrangeBar, chordAt, SONGS, type Note } from './music.ts';
-import { ScratchPlayer, SECONDS_PER_TURN } from './scratch.ts';
+import { Ensemble, type Voice } from './instruments.ts';
+import type { Hit } from './record.ts';
+import { RECORDS } from './records.ts';
 
 export interface MusicSyncState {
   /** Continuous across song changes, so waves already in motion fade naturally. */
@@ -20,26 +21,16 @@ export interface MusicSyncState {
   bpm: number;
 }
 
-export interface Hit {
-  pulse: NonNullable<Note['pulse']>;
-  strength: number;
-  pitch: number;
-  place?: number;
-}
+type Answer = [voice: Voice, pitch: number, volume: number, beat: number];
 
-interface Cue extends Hit {
-  time: number;
-}
-
-type Answer = [voice: Note['voice'], pitch: number, volume: number, beat: number];
-
-const PLAIN = { pace: 1, brightness: 20000, drums: 1 };
+const PLAIN = { pace: 1, brightness: 20000 };
+/** How fast the pulse of each kind of hit fades again. */
+const FADES = { kick: 5.4, accent: 6.8, melody: 4.2 };
 
 export class SynchronizedGrooveEngine {
   private ctx?: AudioContext;
   private ensemble?: Ensemble;
-  private scratch = new ScratchPlayer();
-  private needleSeconds: number | null = null;
+  private deck = new Deck();
   private track: TrackId = 'home';
   private playing = true;
   private speedMode: 33 | 45 = 33;
@@ -47,57 +38,72 @@ export class SynchronizedGrooveEngine {
   private soundArmed = true;
   private onSoundStateChange?: (active: boolean, armed: boolean) => void;
 
-  // Anchor the score to an absolute clock. Animation frames never advance the music.
+  // The needle moves with an absolute clock. Animation frames never advance the music.
   private audioClock = false;
-  private firstDownbeat = true;
   private anchorTime = performance.now() / 1000;
-  private anchorBeat = 0;
+  private anchorPosition = 0;
+  private rate = 1;
+  /** Seconds on the record while it is held by hand. */
+  private needle: number | null = null;
   private previousBeats = 0;
-  private scheduledThrough = 0;
-  private bar = -1;
-  private notes: Note[] = [];
-  private cues: Cue[] = [];
-  private kick = 0;
-  private accent = 0;
-  private melody = 0;
-  private lastSample = this.anchorTime;
-  private lastRipple = -Infinity;
+  /** The visitor is listening, but the record has not begun yet. */
+  private waiting = true;
   private freedAt = -Infinity;
+
+  private pulses = { kick: 0, accent: 0, melody: 0 };
+  private lastSample = this.anchorTime;
+  private lastPosition = 0;
+  private lastRipple = -Infinity;
   private feeling?: { index: number; beat: number };
   private color = PLAIN;
 
   constructor(onSoundStateChange?: (active: boolean, armed: boolean) => void) {
     this.onSoundStateChange = onSoundStateChange;
-    this.scheduleAhead();
-    window.setInterval(() => this.scheduleAhead(), 25);
   }
 
   private now(): number {
     return this.audioClock && this.ctx ? this.ctx.currentTime : performance.now() / 1000;
   }
 
-  /** Tempo of the record as it is cut, without the passing influence of a feeling. */
-  private get bpm(): number {
-    return SONGS[this.track].bpm * (this.speedMode === 45 ? 1.24 : 1);
+  private get cut() {
+    return RECORDS[this.track];
   }
 
-  private get secondsPerBeat(): number {
-    return 60 / (this.bpm * this.color.pace);
+  /** Seconds on the record. Below zero the first sound is still to come. */
+  private positionAt(time: number): number {
+    if (this.needle !== null) return this.needle;
+    if (!this.playing) return this.anchorPosition;
+    return this.anchorPosition + Math.max(0, time - this.anchorTime) * this.rate;
   }
 
-  private beatAt(time: number): number {
-    if (!this.playing || this.needleSeconds !== null) return this.anchorBeat;
-    return this.anchorBeat + Math.max(0, time - this.anchorTime) / this.secondsPerBeat;
+  private position(): number {
+    return this.positionAt(this.now());
   }
 
-  /** Beats below zero count in to the first downbeat. */
-  private cueFrom(beat: number) {
+  /** Continue from this position, first skipping over a stuck groove if the record was just freed. */
+  private cueFrom(position: number, skipping = false) {
     this.anchorTime = this.now() + .035;
-    this.anchorBeat = beat;
-    this.scheduledThrough = Math.max(0, beat);
-    this.cues.length = 0;
+    this.deck.stop();
+    if (this.isSoundActive() && this.playing && this.needle === null) {
+      if (skipping) {
+        const { beats } = this.cut.score;
+        const groove = (beats[2] - beats[1]) / 2;
+        this.deck.stutter(beats[1], groove, 3, this.anchorTime);
+        position -= 3 * groove * this.rate;
+      }
+      this.deck.play(this.cut, position, this.rate, this.anchorTime);
+      this.waiting = !this.deck.ready;
+    }
+    this.anchorPosition = position;
+    this.lastPosition = position;
     this.lastSample = this.now();
-    this.scheduleAhead();
+  }
+
+  /** Play the record from its beginning. The water keeps the beat it had. */
+  private begin() {
+    this.previousBeats += this.cut.beatAt(this.position());
+    this.cueFrom(0, performance.now() - this.freedAt < 1500);
+    this.previousBeats -= this.cut.beatAt(this.anchorPosition);
   }
 
   isSoundActive(): boolean {
@@ -126,13 +132,13 @@ export class SynchronizedGrooveEngine {
         }
         this.ctx = new AudioCtx();
         this.ensemble = new Ensemble(this.ctx);
-        this.scratch.connect(this.ctx, this.ensemble.scratchInput);
+        this.deck.connect(this.ctx, this.ensemble.recordInput);
         this.ctx.onstatechange = () => this.updateClock();
       }
       if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => this.updateClock());
-      if (this.audioClock) this.cueFrom(this.beatAt(this.now()));
+      if (this.audioClock) this.cueFrom(this.position());
     } else {
-      this.scratch.stop();
+      this.deck.stop(.012);
       this.ensemble?.fadeVoices();
     }
     this.syncOutput();
@@ -150,37 +156,38 @@ export class SynchronizedGrooveEngine {
     this.freedAt = performance.now();
   }
 
-  /** Fetch the current record ahead of the first gesture. */
-  preload() {
-    void this.scratch.load(this.track);
+  /** Fetch the current record ahead of the first gesture, and the others behind it. */
+  async preload() {
+    if (await this.deck.load(this.track, () => this.arrive())) {
+      void this.deck.fetchAll(Object.keys(RECORDS) as TrackId[]);
+    }
+  }
+
+  /** The opening of the record has arrived, or all of it. */
+  private arrive() {
+    if (!this.isSoundActive() || !this.playing || this.needle !== null) return;
+    // Somebody has been listening to silence so far.
+    if (this.waiting) return this.begin();
+    const at = Math.max(this.now() + .05, this.anchorTime);
+    this.deck.play(this.cut, this.positionAt(at), this.rate, at);
   }
 
   /** A paused record is silent until somebody turns it by hand. */
   private syncOutput() {
-    this.ensemble?.setAudible(this.soundOn && (this.playing || this.needleSeconds !== null));
+    this.ensemble?.setAudible(this.soundOn && (this.playing || this.needle !== null));
   }
 
   private updateClock() {
     // When the device suspends audio, keep the silent river moving.
     const running = this.ctx?.state === 'running';
     if (running !== this.audioClock) {
-      const beat = this.beatAt(this.now());
+      const position = this.position();
+      this.anchorPosition = position;
       this.audioClock = running;
-      if (running && this.firstDownbeat) {
-        // Wait for the audio device before scheduling the very first chord.
-        this.firstDownbeat = false;
-        if (this.needleSeconds === null) {
-          const half = 30 / SONGS[this.track].bpm;
-          const skips = performance.now() - this.freedAt < 1500
-            ? this.scratch.stutter(this.now() + .035, 2 * half, half, 3) : 0;
-          const lead = skips / this.secondsPerBeat;
-          this.previousBeats += beat + lead;
-          this.cueFrom(-lead);
-        }
-      } else {
-        this.ensemble?.fadeVoices();
-        this.cueFrom(beat);
-      }
+      this.anchorTime = this.now();
+      // Wait for the audio device before the needle goes down for the first time.
+      if (running && this.waiting && this.playing && this.needle === null) this.begin();
+      else this.cueFrom(position);
     }
     this.onSoundStateChange?.(this.isSoundActive(), this.soundArmed);
   }
@@ -188,143 +195,115 @@ export class SynchronizedGrooveEngine {
   setTrack(next: TrackId) {
     if (next === this.track) return;
     this.endScratch();
-    this.previousBeats += this.beatAt(this.now());
+    this.previousBeats += this.cut.beatAt(this.position());
     this.track = next;
-    this.preload();
-    this.bar = -1;
-    this.scratch.stop();
-    this.ensemble?.fadeVoices();
+    this.deck.stop(.07);
+    this.ensemble?.fadeVoices(.3);
+    this.waiting = true;
+    void this.preload();
     this.cueFrom(0);
+    this.previousBeats -= this.cut.beatAt(0);
     this.playDetentClick(.95);
   }
 
   setPlaying(playing: boolean) {
     if (playing === this.playing) return;
     this.endScratch();
-    const beat = this.beatAt(this.now());
+    const position = this.position();
     this.playing = playing;
-    this.scratch.stop();
     if (!playing && this.isSoundActive()) {
-      // Stillness is part of the music. The last notes ring out over the root of the chord.
-      const [root] = chordAt(this.track, this.barAt(beat));
-      this.ensemble?.rest(root < 36 ? root + 12 : root);
-    } else {
-      this.ensemble?.fadeVoices(.5);
-      this.syncOutput();
+      // Stillness is part of the music. It runs down into one long low tone.
+      this.anchorPosition = position;
+      this.deck.brake();
+      const [root] = this.cut.chordAt(position);
+      this.ensemble?.rest(this.tuned(root < 36 ? root + 12 : root));
+      return;
     }
-    this.cueFrom(beat);
+    this.ensemble?.fadeVoices(.5);
+    this.syncOutput();
+    if (playing && this.waiting && this.isSoundActive()) this.begin();
+    else this.cueFrom(position);
   }
 
   setSpeed(rpm: 33 | 45) {
-    if (this.speedMode === rpm) return;
-    const now = this.now();
-    this.anchorBeat = this.beatAt(now);
-    this.anchorTime = now;
     this.speedMode = rpm;
-    // Keep notes already in the short playback buffer and retime the rest.
-    this.scheduleAhead();
   }
 
   getCurrentBpm(): number {
-    return Math.round(this.bpm);
+    return Math.round(this.cut.score.bpm * this.speed);
+  }
+
+  private get speed(): number {
+    return this.speedMode === 45 ? 1.24 : 1;
   }
 
   /** Let the music pick up a visitor where they are, and lead them back over the next bars. */
   feel(index: number) {
-    this.feeling = { index, beat: this.previousBeats + this.beatAt(this.now()) };
+    this.feeling = { index, beat: this.previousBeats + this.cut.beatAt(this.position()) };
   }
 
-  private followFeeling() {
-    if (!this.feeling) return;
-    const now = this.now();
-    const age = this.previousBeats + this.beatAt(now) - this.feeling.beat;
-    const { pace, brightness, drums } = FEELINGS[this.feeling.index].music;
-    const felt = feltAfter(age);
-    const weight = Math.min(1, age / 1.5) * felt;
-    // Change the tempo in tiny steps from wherever the music is right now.
-    this.anchorBeat = this.beatAt(now);
+  /** The motor changes its speed smoothly. A feeling bends it a little for a while. */
+  private steer(now: number, dt: number) {
+    const position = this.positionAt(now);
+    if (this.feeling) {
+      const age = this.previousBeats + this.cut.beatAt(position) - this.feeling.beat;
+      const { pace, brightness } = FEELINGS[this.feeling.index].music;
+      const felt = feltAfter(age);
+      const weight = Math.min(1, age / 1.5) * felt;
+      this.color = !felt ? PLAIN : {
+        pace: 1 + (pace - 1) * weight,
+        brightness: PLAIN.brightness * (brightness / PLAIN.brightness) ** weight,
+      };
+      if (!felt) this.feeling = undefined;
+      this.ensemble?.setBrightness(this.color.brightness);
+    }
+    const goal = this.speed * this.color.pace;
+    if (goal === this.rate) return;
+    const next = this.rate + (goal - this.rate) * (1 - Math.exp(-dt / .12));
+    this.anchorPosition = position;
     this.anchorTime = Math.max(now, this.anchorTime);
-    this.color = !felt ? PLAIN : {
-      pace: 1 + (pace - 1) * weight,
-      brightness: PLAIN.brightness * (brightness / PLAIN.brightness) ** weight,
-      drums: 1 + (drums - 1) * weight,
-    };
-    if (this.color === PLAIN) this.feeling = undefined;
-    this.ensemble?.setBrightness(this.color.brightness);
-  }
-
-  private barAt(beat: number): number {
-    return Math.max(0, Math.floor(beat / SONGS[this.track].beats));
+    this.rate = Math.abs(goal - next) < .0005 ? goal : next;
+    this.deck.setRate(this.rate);
   }
 
   beginScratch() {
-    if (this.needleSeconds !== null) return;
-    this.scratch.stop();
-    this.anchorBeat = this.beatAt(this.now());
-    this.needleSeconds = this.anchorBeat * 60 / SONGS[this.track].bpm;
-    this.ensemble?.holdRecord(true);
+    if (this.needle !== null) return;
+    this.needle = Math.max(0, this.position());
+    this.deck.stop();
     this.syncOutput();
-    this.cues.length = 0;
   }
 
   scratchBy(turns: number, elapsed: number) {
-    if (this.needleSeconds === null) return;
-    const song = SONGS[this.track];
+    if (this.needle === null) return;
+    const { cut } = this;
     const travel = turns * SECONDS_PER_TURN;
-    this.needleSeconds += travel;
-    const delta = travel * song.bpm / 60;
-    let beat = this.anchorBeat + delta;
-    if (beat < 0) beat += 16 * song.beats;
-    // The score follows the needle, but waves on the water must always age forward.
-    this.previousBeats += this.anchorBeat + Math.abs(delta) - beat;
-    this.anchorBeat = beat;
-    this.accent = Math.max(this.accent, Math.min(1, Math.abs(travel) * 25));
-    if (this.soundOn) this.scratch.move(this.needleSeconds, travel, elapsed);
+    const before = cut.beatAt(this.needle);
+    const beats = Math.abs(cut.beatAt(Math.max(0, this.needle + travel)) - before);
+    this.needle += travel;
+    // In front of the opening groove the record comes round from its end.
+    if (this.needle < 0) this.needle += cut.span;
+    // The music follows the needle, but waves on the water must always age forward.
+    this.previousBeats += before + beats - cut.beatAt(this.needle);
+    this.lastPosition = this.needle;
+    this.pulses.accent = Math.max(this.pulses.accent, Math.min(1, Math.abs(travel) * 25));
+    if (this.soundOn) this.deck.move(cut.wrap(this.needle), travel, elapsed);
   }
 
   endScratch() {
-    if (this.needleSeconds === null) return;
-    this.needleSeconds = null;
-    this.scratch.stop();
-    this.ensemble?.holdRecord(false);
+    if (this.needle === null) return;
+    const position = this.needle;
+    this.needle = null;
     this.syncOutput();
-    this.cueFrom(this.anchorBeat);
+    this.cueFrom(position);
   }
 
-  private scheduleAhead() {
-    if (!this.playing || this.needleSeconds !== null) return;
-    this.followFeeling();
-    const now = this.now();
-    const { beats } = SONGS[this.track];
-    const start = Math.max(0, this.scheduledThrough, this.beatAt(now - .025));
-    const end = this.beatAt(now + .15);
-    if (end <= start) return;
-    // Skip missed bars after a background tab wakes up.
-    if (this.cues.length && this.cues[0].time < now - 1) {
-      this.cues = this.cues.filter(cue => cue.time >= now - 1);
-    }
-    const seconds = this.secondsPerBeat;
-    for (let bar = Math.floor(start / beats); bar * beats < end; bar++) {
-      if (bar !== this.bar) {
-        this.notes = arrangeBar(this.track, bar);
-        this.bar = bar;
-      }
-      for (const note of this.notes) {
-        const beat = bar * beats + note.beat;
-        if (beat < start || beat >= end) continue;
-        const time = Math.max(now + .004, this.anchorTime + (beat - this.anchorBeat) * seconds);
-        if (note.pulse) {
-          this.cues.push({
-            time, pulse: note.pulse, strength: note.volume, pitch: note.pitch, place: note.place,
-          });
-        }
-        if (this.audioClock && this.isSoundActive()) {
-          const drum = note.pitch ? note : { ...note, volume: note.volume * this.color.drums };
-          this.ensemble?.play(drum, time, seconds);
-        }
-      }
-    }
-    this.scheduledThrough = end;
+  /** Everything played along with a recording has to follow its tuning and its speed. */
+  private tuned(pitch: number): number {
+    return pitch + this.cut.score.tuning + 12 * Math.log2(this.rate);
+  }
+
+  private get secondsPerBeat(): number {
+    return 60 / (this.cut.score.bpm * this.rate);
   }
 
   /**
@@ -336,36 +315,40 @@ export class SynchronizedGrooveEngine {
     const time = this.ctx.currentTime;
     if (time - this.lastRipple < .065) return;
     this.lastRipple = time;
-    const chord = chordAt(this.track, this.barAt(this.beatAt(this.now())));
+    const chord = this.cut.chordAt(this.position());
     const [root] = chord;
     const upper = (step: number) => chord[1 + (place + step) % 4];
     const answers: Answer[] = [
-      [['bass', place % 2 ? root + 7 : root < 36 ? root + 12 : root, 1.1, 0], ['open', 0, .9, 0]],
+      [['bass', place % 2 ? root + 7 : root < 36 ? root + 12 : root, .72, 0], ['open', 0, .6, 0]],
       [['nylon', upper(0) + (place < 4 ? 0 : 12), 1, 0], ['keys', upper(1), .55, .22]],
       [['bell', upper(0) + (place < 4 ? 12 : 24), .8, 0], ['flute', upper(1) + 12, .4, .22]],
     ][depth] as Answer[];
     for (const [voice, pitch, volume, beat] of answers) this.touch(voice, pitch, volume, beat, place, time);
-    this.melody = 1;
+    this.pulses.melody = 1;
   }
 
   /** The circle is complete: eight voices around the ring climb into one chord. */
   playCircle() {
     if (!this.playing || !this.soundOn || !this.ctx || !this.ensemble) return;
     const time = this.ctx.currentTime;
-    const [root, ...upper] = chordAt(this.track, this.barAt(this.beatAt(this.now())));
-    const climb = [root < 36 ? root + 12 : root, ...upper, ...upper.slice(0, 3).map(pitch => pitch + 12)];
+    const [root, ...upper] = this.cut.chordAt(this.position());
+    // A widely spread chord has notes an octave apart already.
+    const steps = [...new Set([0, 12, 24].flatMap(octave => upper.map(pitch => pitch + octave)))].sort((a, b) => a - b);
+    const climb = [root < 36 ? root + 12 : root, ...steps.slice(0, 7)];
     climb.forEach((pitch, place) => {
       this.touch(place ? 'marimba' : 'bass', pitch, .8, place * .17, place, time);
       this.touch('bell', pitch + (place < 3 ? 24 : 12), .42, place * .17 + .08, place, time, 3);
       if (place && place < 5) this.touch('strings', pitch, .6, .9, place * 2, time, 5);
     });
-    this.melody = this.accent = 1;
+    this.pulses.melody = this.pulses.accent = 1;
   }
 
-  private touch(voice: Note['voice'], pitch: number, volume: number, beat: number, place: number, time: number, length = .88) {
+  private touch(voice: Voice, pitch: number, volume: number, beat: number, place: number, time: number, length = .88) {
     const pan = voice === 'bass' ? 0 : Math.cos(place * Math.PI / 4) * .68;
     const seconds = this.secondsPerBeat;
-    this.ensemble?.play({ voice, pitch, volume, beat, length, pan }, time + .006 + beat * seconds, seconds);
+    this.ensemble?.play(
+      { voice, pitch: pitch && this.tuned(pitch), volume, length: length * seconds, pan }, time + .006 + beat * seconds,
+    );
   }
 
   playDetentClick(pitch = 1) {
@@ -376,32 +359,30 @@ export class SynchronizedGrooveEngine {
     const now = this.now();
     const dt = Math.max(0, now - this.lastSample);
     this.lastSample = now;
-    this.kick *= Math.exp(-5.4 * dt);
-    this.accent *= Math.exp(-6.8 * dt);
-    this.melody *= Math.exp(-4.2 * dt);
+    this.steer(now, dt);
+    const position = this.positionAt(now);
 
-    const hits: Hit[] = [];
+    const { pulses } = this;
+    for (const kind of ['kick', 'accent', 'melody'] as const) pulses[kind] *= Math.exp(-FADES[kind] * dt);
     // Evaluate the envelope at the true age of each hit, even on a slow frame.
-    while (this.cues.length && this.cues[0].time <= now) {
-      const cue = this.cues.shift()!;
-      const { time, pulse, strength } = cue;
-      const age = now - time;
-      if (pulse === 'kick') this.kick = Math.max(this.kick, strength * Math.exp(-5.4 * age));
-      if (pulse === 'accent') this.accent = Math.max(this.accent, strength * Math.exp(-6.8 * age));
-      if (pulse === 'melody') this.melody = Math.max(this.melody, strength * Math.exp(-4.2 * age));
-      if (age < .5) hits.push(cue);
+    const hits = this.needle === null
+      ? this.cut.hitsBetween(Math.max(this.lastPosition, position - .5), position) : [];
+    for (const { pulse, strength, position: struck } of hits) {
+      const age = (position - struck) / this.rate;
+      pulses[pulse] = Math.max(pulses[pulse], strength * Math.exp(-FADES[pulse] * age));
     }
+    this.lastPosition = Math.max(this.lastPosition, position);
 
-    const trackBeat = this.beatAt(now);
-    const bars = trackBeat / SONGS[this.track].beats;
+    const trackBeat = this.cut.beatAt(position);
+    const bars = trackBeat / this.cut.score.meter;
     return {
       beatFloat: this.previousBeats + trackBeat,
       trackBeat,
-      barPhase: bars % 1,
-      beatPhase: trackBeat % 1,
-      kickPulse: this.kick,
-      accentPulse: this.accent,
-      melodyPulse: this.melody,
+      barPhase: bars - Math.floor(bars),
+      beatPhase: trackBeat - Math.floor(trackBeat),
+      kickPulse: pulses.kick,
+      accentPulse: pulses.accent,
+      melodyPulse: pulses.melody,
       phraseBreath: (1 - Math.cos(bars * Math.PI)) * .5,
       hits,
       bpm: this.getCurrentBpm(),

@@ -432,6 +432,28 @@ a:focus-visible {
   color: #4b1f16;
 }
 
+/* What is playing, by whom, and under which licence */
+.song-credit {
+  font-size: 12px;
+  color: #4b1f16;
+}
+
+.song-credit a {
+  color: inherit;
+  text-decoration-color: rgba(75, 31, 22, 0.35);
+  text-underline-offset: 3px;
+  pointer-events: auto;
+}
+
+.song-credit a:first-child {
+  font-weight: 600;
+  margin-right: 0.3em;
+}
+
+.song-credit a:hover {
+  text-decoration-color: currentColor;
+}
+
 /* Minimal analog VU meter reacting to choreography energy */
 .vu-meter {
   display: flex;
@@ -499,7 +521,7 @@ a:focus-visible {
   touch-action: none;
 }
 
-[data-playing="true"] #turntable-platter-rotator,
+[data-playing="true"] #strobe-dots-layer,
 [data-playing="true"] .mosaic-ring {
   will-change: transform;
 }
@@ -950,7 +972,7 @@ a:focus-visible {
 
 @media (max-width: 1120px) {
   .svg-tonearm-rig,
-  .plinth-readout {
+  .readout-right {
     display: none;
   }
 
@@ -1308,8 +1330,21 @@ a:focus-visible {
 }
 
 @media (max-width: 740px) and (max-height: 710px) {
+  .turntable-stage {
+    --details-h: calc(clamp(145px, 24dvh, 212px) + 14px);
+  }
+
   .plinth-readout.readout-left {
+    bottom: 5px;
+  }
+
+  .readout-left > .vu-meter,
+  .readout-left .readout-kicker {
     display: none;
+  }
+
+  .song-credit {
+    font-size: 10px;
   }
 
   .disc-details {
@@ -1340,9 +1375,20 @@ a:focus-visible {
     transform: translate(-50%, -50%);
   }
 
-  .plinth-readout,
+  .readout-right,
+  .readout-left > .vu-meter,
+  .readout-left .readout-kicker,
   .svg-tonearm-rig {
     display: none;
+  }
+
+  .plinth-readout.readout-left {
+    display: flex;
+    bottom: 10px;
+    left: calc(100% - var(--details-w));
+    width: var(--details-w);
+    justify-content: center;
+    transform: none;
   }
 }
 

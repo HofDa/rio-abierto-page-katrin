@@ -34,9 +34,7 @@ export interface TurntableCallbacks {
 
 export class Turntable {
   private svg: SVGSVGElement;
-  private platterGroup: SVGGElement;
-  private pulseRingOuter: SVGCircleElement;
-  private pulseRingInner: SVGCircleElement;
+  private rim: SVGGElement;
   private arm: SVGGElement | null;
   private water: Water;
   private size = 0;
@@ -86,19 +84,15 @@ export class Turntable {
       this.stuckFor = 0;
     }
 
-    const platter = svg.querySelector<SVGGElement>('#turntable-platter-rotator');
-    const pOuter = svg.querySelector<SVGCircleElement>('#vinyl-pulse-outer');
-    const pInner = svg.querySelector<SVGCircleElement>('#vinyl-pulse-inner');
+    const rim = svg.querySelector<SVGGElement>('#strobe-dots-layer');
     const water = svg.parentElement?.querySelector<HTMLCanvasElement>('.mosaic-ring');
-    if (!water || !platter || !pOuter || !pInner) {
+    if (!water || !rim) {
       throw new Error('Missing required turntable SVG layers');
     }
 
     this.water = new Water(water);
     if (this.stuckFor !== undefined) this.water.send(['stick']);
-    this.platterGroup = platter;
-    this.pulseRingOuter = pOuter;
-    this.pulseRingInner = pInner;
+    this.rim = rim;
     this.arm = svg.querySelector('.svg-tonearm-rig');
 
     this.buildStaticVinylDetails();
@@ -116,7 +110,6 @@ export class Turntable {
 
   private buildStaticVinylDetails(): void {
     const groovesLayer = this.svg.querySelector<SVGGElement>('#vinyl-grooves-layer');
-    const strobeLayer = this.svg.querySelector<SVGGElement>('#strobe-dots-layer');
 
     if (groovesLayer) {
       const frag = document.createDocumentFragment();
@@ -136,7 +129,7 @@ export class Turntable {
         frag.appendChild(circle);
       }
 
-      // Rotating warm golden groove glint arcs so platter rotation reads cleanly & tangibly
+      // Warm golden glints on the grooves
       const glintRadii = [278, 300, 322, 344, 362];
       glintRadii.forEach((r, idx) => {
         for (let k = 0; k < 2; k++) {
@@ -159,27 +152,25 @@ export class Turntable {
       groovesLayer.appendChild(frag);
     }
 
-    if (strobeLayer) {
-      const frag = document.createDocumentFragment();
-      const count = 90;
-      for (let i = 0; i < count; i++) {
-        const angle = (i / count) * Math.PI * 2;
-        const isMajor = i % 3 === 0;
-        const r = 381;
-        const cx = Math.cos(angle) * r;
-        const cy = Math.sin(angle) * r;
-        const dot = document.createElementNS(SVG_NS, 'circle');
-        dot.setAttribute('cx', fmt(cx));
-        dot.setAttribute('cy', fmt(cy));
-        dot.setAttribute('r', isMajor ? '2.2' : '1.25');
-        dot.setAttribute(
-          'fill',
-          isMajor ? 'rgba(72, 26, 20, 0.82)' : 'rgba(72, 26, 20, 0.44)',
-        );
-        frag.appendChild(dot);
-      }
-      strobeLayer.appendChild(frag);
+    const dots = document.createDocumentFragment();
+    const count = 90;
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2;
+      const isMajor = i % 3 === 0;
+      const r = 381;
+      const cx = Math.cos(angle) * r;
+      const cy = Math.sin(angle) * r;
+      const dot = document.createElementNS(SVG_NS, 'circle');
+      dot.setAttribute('cx', fmt(cx));
+      dot.setAttribute('cy', fmt(cy));
+      dot.setAttribute('r', isMajor ? '2.2' : '1.25');
+      dot.setAttribute(
+        'fill',
+        isMajor ? 'rgba(72, 26, 20, 0.82)' : 'rgba(72, 26, 20, 0.44)',
+      );
+      dots.appendChild(dot);
     }
+    this.rim.appendChild(dots);
   }
 
   private getPointerPolar(ev: PointerEvent): { r: number; angleRad: number } {
@@ -434,7 +425,7 @@ export class Turntable {
     this.spinBoostVel *= Math.exp(-3.4 * dt);
     if (Math.abs(this.spinBoostVel) < 0.02) this.spinBoostVel = 0;
 
-    this.platterGroup.setAttribute('transform', `rotate(${this.platterDeg.toFixed(2)})`);
+    this.rim.setAttribute('transform', `rotate(${this.platterDeg.toFixed(2)})`);
 
     for (const { pulse, strength, place = 0, pitch } of sync.hits) {
       if (pulse === 'kick') this.water.send(['ring', strength]);
@@ -449,20 +440,6 @@ export class Turntable {
       breath, accent: sync.accentPulse, rest: this.rest,
       pointer: this.rafId === null ? undefined : this.wake, still: this.rafId === null,
     });
-
-    // Beat-synchronized vinyl rings inside the turntable platter
-    const outerR = 340 + sync.kickPulse * 10 + sync.melodyPulse * 4;
-    const innerR = 280 + sync.kickPulse * 7 + sync.accentPulse * 4;
-    this.pulseRingOuter.setAttribute('r', fmt(outerR));
-    this.pulseRingOuter.setAttribute(
-      'stroke-opacity',
-      (0.28 + sync.kickPulse * 0.45 + sync.melodyPulse * 0.16).toFixed(2),
-    );
-    this.pulseRingInner.setAttribute('r', fmt(innerR));
-    this.pulseRingInner.setAttribute(
-      'stroke-opacity',
-      (0.28 + sync.accentPulse * 0.42 + sync.kickPulse * 0.2).toFixed(2),
-    );
 
     this.callbacks.onPulse?.(sync);
   }

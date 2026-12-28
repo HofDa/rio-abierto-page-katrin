@@ -9,6 +9,7 @@ import {
   type TrackId,
   type TrackMeta,
 } from './data/content';
+import { RECORDS } from './records.ts';
 import { RingText } from './ring-text';
 import { Turntable } from './turntable';
 
@@ -55,8 +56,8 @@ class RioAbiertoTurntableApp {
   private arcTopEl = document.getElementById('arc-text-top') as unknown as SVGTextPathElement;
   private arcBottomEl = document.getElementById('arc-text-bottom') as unknown as SVGTextPathElement;
   private tonearmEl = document.getElementById('tonearm-arm') as unknown as SVGGElement;
-  private choreoKickerEl = document.getElementById('choreo-kicker') as HTMLElement;
   private choreoReadoutEl = document.getElementById('choreo-readout') as HTMLElement;
+  private songCreditEl = document.getElementById('song-credit') as HTMLElement;
   private hintKeysEl = document.getElementById('hint-keys') as HTMLElement;
   private plinthRegionEl = document.getElementById('plinth-region') as HTMLElement;
 
@@ -337,7 +338,6 @@ class RioAbiertoTurntableApp {
     this.discSideEl.textContent = ui.sideLabel;
     this.arcTopEl.textContent = ui.ringArcTop;
     this.arcBottomEl.textContent = ui.ringArcBottom;
-    this.choreoKickerEl.textContent = ui.choreoPrefix;
     this.hintKeysEl.textContent = ui.hintKeys;
     this.soundBtn.setAttribute('aria-label', ui.soundLabel);
     this.soundBtn.title = `${ui.soundLabel} (M)`;
@@ -436,6 +436,20 @@ class RioAbiertoTurntableApp {
     const content = CONTENT[this.lang][this.activeTrack];
     const bpm = this.groove.getCurrentBpm();
     this.choreoReadoutEl.textContent = `${meta.number} · ${content.choreographyName} · ${bpm} BPM`;
+
+    const { title, artist, source, licence, licenceUrl } = RECORDS[this.activeTrack].score;
+    const link = (text: string, href: string, hint: string) => {
+      const a = el('a', undefined, text);
+      a.href = href;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.title = hint;
+      return a;
+    };
+    const { excerpt } = UI_STRINGS[this.lang];
+    this.songCreditEl.replaceChildren(
+      link(title, source, `${title} (${excerpt})`), ` ${artist} · `, link(licence, licenceUrl, licenceUrl),
+    );
   }
 
   private renderCenterContent(id: TrackId): void {

@@ -1,4 +1,15 @@
-import type { Note } from './music';
+/** The voices that answer a touch while a recording is playing. */
+export type Voice = 'bass' | 'open' | 'nylon' | 'keys' | 'flute' | 'marimba' | 'bell' | 'strings';
+
+export interface Note {
+  voice: Voice;
+  /** MIDI number, with fractions where a recording is tuned differently. */
+  pitch: number;
+  /** Seconds. */
+  length: number;
+  volume: number;
+  pan: number;
+}
 
 const PARTIALS = {
   bass: [1, .52, .31, .12, .085, .06, .04],
@@ -14,8 +25,8 @@ type Color = keyof typeof PARTIALS;
 export class Ensemble {
   private ctx: BaseAudioContext;
   private room: ConvolverNode;
-  private live: GainNode;
-  private tint: BiquadFilterNode;
+  /** The recordings come in here. */
+  readonly recordInput: BiquadFilterNode;
   private mix: DynamicsCompressorNode;
   private output: GainNode;
   private dry: GainNode;
@@ -53,16 +64,16 @@ export class Ensemble {
     this.mix.release.value = .19;
     this.output = ctx.createGain();
     this.output.gain.value = 0;
-    this.live = ctx.createGain();
-    this.tint = ctx.createBiquadFilter();
-    this.tint.type = 'lowpass';
-    this.tint.frequency.value = 20000;
-    this.tint.Q.value = -3;
-    this.live.connect(this.tint).connect(this.mix);
-    this.room.connect(this.live);
+    // A finished recording needs no more compression, only the visitor's mood.
+    this.recordInput = ctx.createBiquadFilter();
+    this.recordInput.type = 'lowpass';
+    this.recordInput.frequency.value = 20000;
+    this.recordInput.Q.value = -3;
+    this.recordInput.connect(this.output);
+    this.room.connect(this.mix);
     this.mix.connect(this.output).connect(ctx.destination);
     this.dry = ctx.createGain();
-    this.dry.connect(this.live);
+    this.dry.connect(this.mix);
     this.send = ctx.createGain();
     this.send.connect(this.room);
   }
@@ -86,26 +97,17 @@ export class Ensemble {
 
   /** Darken the music for a heavy mood. 20 kHz leaves it untouched. */
   setBrightness(hz: number) {
-    this.tint.frequency.setTargetAtTime(hz, this.ctx.currentTime, .25);
+    this.recordInput.frequency.setTargetAtTime(hz, this.ctx.currentTime, .25);
   }
 
-  get scratchInput(): AudioNode {
-    return this.mix;
-  }
-
-  holdRecord(held: boolean) {
-    this.live.gain.setTargetAtTime(held ? 0 : 1, this.ctx.currentTime, .008);
-    if (held) this.fadeVoices();
-  }
-
-  /** Fade out both playing and pre-scheduled voices on transport changes. */
+  /** Fade out both playing and pre-scheduled voices when the record changes. */
   fadeVoices(seconds = .033) {
     for (const bus of [this.dry, this.send]) {
       bus.gain.setValueAtTime(1, this.ctx.currentTime);
       bus.gain.linearRampToValueAtTime(0, this.ctx.currentTime + seconds);
     }
     this.dry = this.ctx.createGain();
-    this.dry.connect(this.live);
+    this.dry.connect(this.mix);
     this.send = this.ctx.createGain();
     this.send.connect(this.room);
   }
@@ -169,10 +171,8 @@ export class Ensemble {
     src.stop(at + duration + .05);
   }
 
-  play(note: Note, at: number, secondsPerBeat: number) {
-    const { voice, volume, pan } = note;
-    const hz = 440 * 2 ** ((note.pitch - 69) / 12);
-    const length = secondsPerBeat * note.length;
+  play({ voice, pitch, length, volume, pan }: Note, at: number) {
+    const hz = 440 * 2 ** ((pitch - 69) / 12);
     const channel = (room: number) => this.channel(pan, volume, room);
 
     switch (voice) {
@@ -241,47 +241,15 @@ export class Ensemble {
         this.tone(out, at, hz * 4.19, .023, .003, .17, .059, .09);
         break;
       }
-      case 'kick': {
-        const out = channel(.04);
-        const drum = this.tone(out, at, 55, .34, .004, .29, .094, .09, 'drum');
-        drum.frequency.setValueAtTime(126, at);
-        drum.frequency.exponentialRampToValueAtTime(64, at + .032);
-        drum.frequency.exponentialRampToValueAtTime(49, at + .19);
-        this.air(out, at, 880, .12, .002, .045);
-        break;
-      }
-      case 'open':
-      case 'slap': {
-        const open = voice === 'open';
+      case 'open': {
         const out = channel(.24);
-        const pitch = (open ? 176 : 263) + volume * 9;
-        const skin = this.tone(out, at, pitch, .18, .002, open ? .24 : .095, open ? .086 : .036, .09, 'drum');
-        skin.frequency.setValueAtTime(pitch * 1.32, at);
-        skin.frequency.exponentialRampToValueAtTime(pitch, at + .028);
-        this.tone(out, at, pitch * 1.59, .08, .002, .11, .047, .045);
-        this.air(out, at, open ? 1300 : 2100, open ? .09 : .21, .002, .065);
+        const skin = this.tone(out, at, 185, .18, .002, .24, .086, .09, 'drum');
+        skin.frequency.setValueAtTime(244, at);
+        skin.frequency.exponentialRampToValueAtTime(185, at + .028);
+        this.tone(out, at, 294, .08, .002, .11, .047, .045);
+        this.air(out, at, 1300, .09, .002, .065);
         break;
       }
-      case 'rim': {
-        const out = channel(.29);
-        this.tone(out, at, 484, .094, .001, .06, .022, .04);
-        this.tone(out, at, 1220, .062, .001, .046, .012, .04);
-        this.air(out, at, 1600, .14, .001, .044);
-        break;
-      }
-      case 'clap': {
-        const out = channel(.48);
-        for (const delay of [0, .011, .023]) {
-          this.air(out, at + delay, 1170 + delay * 31000, .24, .001, delay < .02 ? .014 : .112, .68);
-        }
-        break;
-      }
-      case 'shaker':
-        this.air(channel(.1), at, 6300 + volume * 1700, .106, .014, .06 + volume * .073, .88);
-        break;
-      case 'brush':
-        this.air(channel(.5), at, 3100 + volume * 800, .062, .08, .35, .9);
-        break;
     }
   }
 

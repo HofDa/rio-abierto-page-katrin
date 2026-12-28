@@ -40,7 +40,8 @@ export interface UiStrings {
   pauseLabel: string;
   soundLabel: string;
   rpmLabel: string;
-  choreoPrefix: string;
+  /** The recordings are cut to length, which their licences ask us to say. */
+  excerpt: string;
   copyEmail: string;
   copiedEmail: string;
   writeEmail: string;
@@ -132,7 +133,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     pauseLabel: 'Pause',
     soundLabel: 'Klang',
     rpmLabel: 'RPM',
-    choreoPrefix: 'CHOREOGRAFIE',
+    excerpt: 'Ausschnitt',
     copyEmail: 'Kopieren',
     copiedEmail: 'Kopiert',
     writeEmail: 'E-Mail schreiben',
@@ -162,7 +163,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     pauseLabel: 'Pausa',
     soundLabel: 'Suono',
     rpmLabel: 'RPM',
-    choreoPrefix: 'COREOGRAFIA',
+    excerpt: 'estratto',
     copyEmail: 'Copia',
     copiedEmail: 'Copiata',
     writeEmail: 'Scrivi e-mail',
@@ -192,7 +193,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     pauseLabel: 'Pause',
     soundLabel: 'Sound',
     rpmLabel: 'RPM',
-    choreoPrefix: 'CHOREOGRAPHY',
+    excerpt: 'excerpt',
     copyEmail: 'Copy',
     copiedEmail: 'Copied',
     writeEmail: 'Send Email',
