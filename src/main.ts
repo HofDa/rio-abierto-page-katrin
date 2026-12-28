@@ -50,7 +50,7 @@ class RioAbiertoTurntableApp {
   private brandSubEl = document.getElementById('brand-sub') as HTMLElement;
   private arcTopEl = document.getElementById('arc-text-top') as unknown as SVGTextPathElement;
   private arcBottomEl = document.getElementById('arc-text-bottom') as unknown as SVGTextPathElement;
-  private tonearmEl = document.getElementById('tonearm-arm') as HTMLElement;
+  private tonearmEl = document.getElementById('tonearm-arm') as unknown as SVGGElement;
   private choreoKickerEl = document.getElementById('choreo-kicker') as HTMLElement;
   private choreoReadoutEl = document.getElementById('choreo-readout') as HTMLElement;
   private hintKeysEl = document.getElementById('hint-keys') as HTMLElement;
@@ -345,8 +345,8 @@ class RioAbiertoTurntableApp {
       dot.classList.toggle('is-active', trackId === id);
     });
 
-    // Glide tonearm to this vinyl track band
-    this.tonearmEl.style.transform = `translate(-50%, 0) rotate(${meta.tonearmDeg}deg)`;
+    // Glide SVG brass tonearm smoothly across the turntable vinyl grooves
+    this.tonearmEl.style.transform = `rotate(${meta.tonearmDeg}deg)`;
 
     // Switch synchronized music groove & hand-pair choreography together
     this.groove.setTrack(id);
