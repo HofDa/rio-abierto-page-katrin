@@ -2,6 +2,7 @@ import './styles.css';
 import { SynchronizedGrooveEngine, type MusicSyncState, type Tool } from './audio';
 import { Cards, type Direction, type Step } from './cards';
 import {
+  cardsOfPage,
   CONTACT_INFO,
   CONTENT,
   TRACKS,
@@ -12,21 +13,16 @@ import {
   type TrackMeta,
 } from './data/content';
 import { FEELINGS } from './feelings';
+import { detectInitialLang } from './lang';
 import { RECORDS } from './records.ts';
 import { RingText } from './ring-text';
 import { SideB } from './side-b';
 import { Turntable } from './turntable';
 
-function detectInitialLang(): Lang {
-  const param = new URLSearchParams(window.location.search).get('lang');
-  if (param === 'de' || param === 'it' || param === 'en') {
-    return param;
-  }
-  const nav = (navigator.language || 'de').toLowerCase();
-  if (nav.startsWith('it')) return 'it';
-  if (nav.startsWith('en')) return 'en';
-  return 'de';
-}
+/** Katrin's photo shows up as soon as there is a picture with this name. */
+const [PHOTO] = Object.values(import.meta.glob<string>('../assets/katrin.{jpg,jpeg,png,webp,avif}', {
+  eager: true, query: '?url', import: 'default',
+}));
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -44,10 +40,16 @@ interface Place { track: TrackId; card: number; felt?: number }
 
 /** Cards turn by themselves after there was time to read them, and wait longer once a hand has turned one. */
 const READING_MS = 4200;
+const FELT_READING_MS = 8500;
 const LETTER_MS = 38;
 const PATIENCE_MS = 22000;
 /** Whoever has turned the record this far by hand gets a hint that it has another side. */
 const CURIOUS_TURNS = .5;
+
+function detectInitialTrack(): TrackId | null {
+  const hash = window.location.hash.slice(1).toLowerCase();
+  return TRACKS.find((t) => t.id === hash)?.id ?? null;
+}
 
 class RioAbiertoTurntableApp {
   private lang: Lang = detectInitialLang();
@@ -64,6 +66,9 @@ class RioAbiertoTurntableApp {
   private flipped = false;
   private handTurns = 0;
   private hinted = false;
+  private touchedRiver = false;
+  private lastSoundPulse = -Infinity;
+  private lastResting = false;
 
   // Key DOM refs
   private shell = document.getElementById('app') as HTMLElement;
@@ -76,6 +81,10 @@ class RioAbiertoTurntableApp {
   private sideBtn = document.getElementById('side-btn') as unknown as SVGGElement;
   private clubGlowEl = document.getElementById('club-glow') as HTMLElement;
   private hintKeysEl = document.getElementById('hint-keys') as HTMLElement;
+  private checkinBtn = document.getElementById('checkin-btn') as HTMLButtonElement;
+  private checkinLabelEl = document.getElementById('checkin-label') as HTMLElement;
+  private shortcutsBtn = document.getElementById('shortcuts-btn') as HTMLButtonElement;
+  private shortcutsTipEl = document.getElementById('shortcuts-tip') as HTMLElement;
 
   private playBtn = document.getElementById('play-toggle-btn') as HTMLButtonElement;
   private rpmBtn = document.getElementById('rpm-toggle-btn') as HTMLButtonElement;
@@ -88,6 +97,7 @@ class RioAbiertoTurntableApp {
   private channelButtons = new Map<TrackId, HTMLButtonElement>();
   private cards: Cards;
   private sideB: SideB;
+  private chapterEl = el('p', 'disc-chapter');
   private dotsEl = el('span', 'card-dots');
   private backBtn = el('button', 'card-arrow', '‹');
   private onBtn = el('button', 'card-arrow', '›');
@@ -102,19 +112,33 @@ class RioAbiertoTurntableApp {
     this.engine = new Turntable(svg, {
       sampleSync: () => this.groove.sampleSync(),
       onBar: () => this.loop(),
-      onFrame: (sync) => this.lightClub(sync),
-      onSplash: (place, depth) => this.groove.playRipple(place, depth),
+      onFrame: (sync, restBreath) => {
+        this.lightClub(sync);
+        this.syncRestBreath(restBreath);
+      },
+      onSplash: (place, depth) => {
+        this.touchedRiver = true;
+        this.syncHint();
+        this.groove.unlockIfArmed();
+        if (!this.groove.isSoundActive()) this.pulseSoundHint();
+        this.groove.playRipple(place, depth);
+      },
       onCircle: () => {
         this.groove.playCircle();
         this.ringText.say(UI_STRINGS[this.lang].circleClosed, 6);
       },
-      onGrab: () => this.groove.beginScratch(),
+      onGrab: () => {
+        this.groove.unlockIfArmed();
+        if (!this.groove.isSoundActive()) this.pulseSoundHint();
+        this.groove.beginScratch();
+      },
       onScratch: (turns, elapsed) => {
         this.groove.scratchBy(turns, elapsed);
         this.handTurns += Math.abs(turns);
       },
       onRelease: () => {
         this.groove.endScratch();
+        this.syncHint();
         this.hintAtSideB();
       },
     });
@@ -136,6 +160,10 @@ class RioAbiertoTurntableApp {
         if (!turn) this.groove.playDetentClick(1.3);
         this.groove.setFilter(turn);
       },
+      onReset: () => {
+        this.groove.resetMix();
+        this.groove.playDetentClick(.88);
+      },
       onBack: () => this.flip(false),
     });
 
@@ -144,18 +172,31 @@ class RioAbiertoTurntableApp {
     this.bindControls();
     this.bindGestures();
     this.bindKeyboard();
+    this.bindHistory();
+
+    const initialTrack = detectInitialTrack();
+    if (initialTrack) {
+      this.asking = false;
+      this.shell.classList.remove('is-asking');
+      this.at = { track: initialTrack, card: 0 };
+      this.engine.open();
+    }
 
     this.syncLanguageUI();
     this.syncPlayUI();
     this.syncSoundUI(this.groove.isSoundActive(), this.groove.isSoundArmed());
-    this.applyTrack('home', false);
+    this.applyTrack(this.at.track, false, false);
     this.showCard();
 
     this.engine.start();
 
     // The page itself comes first. The record is then ready before anyone grabs it.
-    if (document.readyState === 'complete') this.groove.preload();
-    else window.addEventListener('load', () => this.groove.preload(), { once: true });
+    const preload = () => {
+      this.groove.preload();
+      if (PHOTO) new Image().src = PHOTO;
+    };
+    if (document.readyState === 'complete') preload();
+    else window.addEventListener('load', preload, { once: true });
   }
 
   private getTrackMeta(id: TrackId): TrackMeta {
@@ -185,15 +226,16 @@ class RioAbiertoTurntableApp {
     });
   }
 
-  /** Arrows and dots under the cards. */
+  /** Chapter label above and arrows/dots under the cards. */
   private buildSteps(): void {
+    this.chapterEl.setAttribute('aria-hidden', 'true');
     const steps = el('div', 'card-steps');
     for (const [button, direction] of [[this.backBtn, -1], [this.onBtn, 1]] as const) {
       button.type = 'button';
       button.addEventListener('click', () => this.turnCard(direction));
     }
     steps.append(this.backBtn, this.dotsEl, this.onBtn);
-    this.discContentEl.append(steps);
+    this.discContentEl.append(this.chapterEl, steps);
   }
 
   /** Phones only let the music in once the finger has lifted. */
@@ -206,6 +248,20 @@ class RioAbiertoTurntableApp {
   private bindControls(): void {
     this.brandBtn.addEventListener('click', () => {
       this.selectTrack('home');
+    });
+
+    this.checkinBtn.addEventListener('click', () => {
+      this.reask();
+    });
+
+    this.shortcutsBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.toggleShortcuts();
+    });
+    window.addEventListener('click', (ev) => {
+      if (!this.shortcutsTipEl.hidden && !this.shortcutsTipEl.contains(ev.target as Node)) {
+        this.toggleShortcuts(false);
+      }
     });
 
     this.langButtons.forEach((btn) => {
@@ -235,10 +291,42 @@ class RioAbiertoTurntableApp {
       this.flip(!this.flipped);
     });
 
-    this.soundBtn.addEventListener('click', () => {
-      const enabled = this.groove.toggleSound();
-      this.syncSoundUI(enabled, false);
-    });
+    this.soundBtn.addEventListener('click', () => this.toggleSound());
+  }
+
+  /** Browser Back and Forward follow visited tracks, and direct hashes open straight to that page. */
+  private bindHistory(): void {
+    const syncFromLocation = () => {
+      const target = detectInitialTrack();
+      if (!target) {
+        if (!this.asking) this.reask(false);
+        return;
+      }
+      if (this.asking || target !== this.at.track) {
+        this.stopAsking();
+        this.flip(false);
+        this.at = { track: target, card: 0 };
+        this.applyTrack(target, true, false);
+        this.showCard();
+      }
+    };
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
+  }
+
+  private syncUrl(push: boolean): void {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('lang', this.lang);
+      url.hash = this.asking ? '' : this.at.track;
+      const next = `${url.pathname}${url.search}${url.hash}`;
+      const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (next === current) return;
+      if (push) window.history.pushState({ track: this.at.track }, '', next);
+      else window.history.replaceState({ track: this.at.track }, '', next);
+    } catch {
+      // File or sandboxed origins may disallow history updates.
+    }
   }
 
   private bindKeyboard(): void {
@@ -278,8 +366,17 @@ class RioAbiertoTurntableApp {
       }
 
       if (ev.key === 'm' || ev.key === 'M') {
-        const enabled = this.groove.toggleSound();
-        this.syncSoundUI(enabled, false);
+        this.toggleSound();
+        return;
+      }
+
+      if (ev.key === 'Escape' && !this.shortcutsTipEl.hidden) {
+        this.toggleShortcuts(false);
+        return;
+      }
+
+      if (ev.key === '?' && !this.asking) {
+        this.toggleShortcuts();
         return;
       }
 
@@ -295,22 +392,45 @@ class RioAbiertoTurntableApp {
     });
   }
 
+  private toggleSound(): void {
+    // While still on the arrival question, muting disarms sound without waking audio yet.
+    if (this.asking && !this.groove.isSoundActive()) {
+      const armed = this.groove.toggleArmed();
+      this.syncSoundUI(false, armed);
+      return;
+    }
+    const enabled = this.groove.toggleSound();
+    this.syncSoundUI(enabled, false);
+  }
+
+  private toggleShortcuts(force?: boolean): void {
+    const open = force ?? this.shortcutsTipEl.hidden;
+    this.shortcutsTipEl.hidden = !open;
+    this.shortcutsBtn.setAttribute('aria-expanded', String(open));
+  }
+
   private setLanguage(next: Lang): void {
     this.lang = next;
     this.groove.playDetentClick(1.18);
     this.syncLanguageUI();
     this.showCard();
     this.updateCredit();
+    this.syncUrl(false);
   }
 
   private togglePlaying(): void {
+    // On the opening screen the record stands still, so pressing Play enters cleanly.
+    if (this.asking) {
+      this.selectTrack('home');
+      return;
+    }
     const playing = !this.engine.getPlaying();
     this.groove.setPlaying(playing);
     this.engine.setPlaying(playing);
     if (playing) this.groove.unlockIfArmed();
     this.groove.playDetentClick(playing ? 1.05 : 0.82);
     this.syncPlayUI();
-    if (this.asking) return;
+    this.syncProgress();
     if (this.engine.isResting()) this.ringText.say(UI_STRINGS[this.lang].stillness, 7);
     else this.ringText.clear();
   }
@@ -340,10 +460,30 @@ class RioAbiertoTurntableApp {
     this.groove.unlockIfArmed();
     if (on && !this.engine.getPlaying()) this.togglePlaying();
     this.groove.setTool(tool, on);
-    // Whoever has switched the sound off can see where it comes back.
-    if (on && !this.groove.isSoundActive()) {
-      this.soundBtn.animate({ scale: [1, 1.22, 1] }, { duration: 380, iterations: 2, easing: 'ease-in-out' });
+    if (on && !this.groove.isSoundActive()) this.pulseSoundHint();
+  }
+
+  /** Whoever has switched the sound off can see where it comes back. */
+  private pulseSoundHint(): void {
+    const now = performance.now();
+    if (now - this.lastSoundPulse < 3500) return;
+    this.lastSoundPulse = now;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.soundBtn.animate({ scale: [1, 1.2, 1] }, { duration: 380, iterations: 2, easing: 'ease-in-out' });
+  }
+
+  private syncRestBreath(restBreath: number): void {
+    const resting = restBreath > 0.005;
+    if (resting !== this.lastResting) {
+      this.lastResting = resting;
+      this.shell.classList.toggle('is-resting', resting);
     }
+    if (resting) this.shell.style.setProperty('--breath', restBreath.toFixed(3));
+  }
+
+  private syncHint(): void {
+    const ui = UI_STRINGS[this.lang];
+    this.hintKeysEl.textContent = this.touchedRiver ? ui.hintKeys : ui.hintRiver;
   }
 
   private syncMix(): void {
@@ -389,10 +529,28 @@ class RioAbiertoTurntableApp {
       this.groove.feel(index);
       this.stopAsking();
       this.at = { track: 'home', card: 0, felt: index };
-      this.showCard();
-      this.due = performance.now() + READING_MS;
+      this.syncChannelSelection();
+      this.syncPlayUI();
+      this.syncUrl(true);
+      this.showCard(FELT_READING_MS);
       this.onBtn.focus({ preventScroll: true });
     });
+  }
+
+  /** Bring the five feeling medallions back at any time so visitors can check in again. */
+  private reask(pushUrl = true): void {
+    if (this.asking) return;
+    this.flip(false);
+    this.toggleShortcuts(false);
+    this.asking = true;
+    this.shell.classList.add('is-asking');
+    this.engine.depict();
+    this.syncChannelSelection();
+    this.syncPlayUI();
+    this.placeArm();
+    this.ask();
+    this.showCard();
+    this.syncUrl(pushUrl);
   }
 
   private stopAsking(): void {
@@ -401,6 +559,8 @@ class RioAbiertoTurntableApp {
     this.shell.classList.remove('is-asking');
     this.ringText.clear();
     this.engine.open();
+    this.syncChannelSelection();
+    this.syncPlayUI();
     this.placeArm();
   }
 
@@ -411,7 +571,7 @@ class RioAbiertoTurntableApp {
   }
 
   private syncPlayUI(): void {
-    const playing = this.engine.getPlaying();
+    const playing = !this.asking && this.engine.getPlaying();
     const ui = UI_STRINGS[this.lang];
     this.shell.dataset.playing = String(playing);
     const action = playing ? ui.pauseLabel : ui.playLabel;
@@ -422,8 +582,22 @@ class RioAbiertoTurntableApp {
   private syncSoundUI(active: boolean, armed: boolean): void {
     this.soundBtn.classList.toggle('is-active', active);
     this.soundBtn.classList.toggle('is-armed', armed);
-    this.soundBtn.setAttribute('aria-pressed', String(active));
+    this.soundBtn.classList.toggle('is-loading', this.groove.isLoading());
+    this.soundBtn.setAttribute('aria-pressed', String(active || armed));
     this.placeArm();
+  }
+
+  private syncChannelSelection(): void {
+    const focusInTabs = this.channelsEl.contains(document.activeElement);
+    this.channelButtons.forEach((btn, trackId) => {
+      const selected = !this.asking && trackId === this.at.track;
+      const focusable = this.asking ? trackId === 'home' : selected;
+      btn.tabIndex = focusable ? 0 : -1;
+      btn.setAttribute('aria-selected', String(selected));
+    });
+    const current = this.channelButtons.get(this.at.track)!;
+    this.discContentEl.setAttribute('aria-labelledby', current.id);
+    if (focusInTabs && !this.asking) current.focus({ preventScroll: true });
   }
 
   private syncLanguageUI(): void {
@@ -433,13 +607,19 @@ class RioAbiertoTurntableApp {
 
     this.brandSubEl.textContent = ui.mixerBrandSub;
     this.brandBtn.setAttribute('aria-label', `${CONTACT_INFO.name} — ${CONTENT[this.lang].home.navLabel}`);
-    this.hintKeysEl.textContent = ui.hintKeys;
+    this.syncHint();
+    this.checkinLabelEl.textContent = ui.checkIn;
+    this.checkinBtn.setAttribute('aria-label', ui.checkIn);
+    this.checkinBtn.title = ui.checkIn;
+    this.shortcutsBtn.setAttribute('aria-label', ui.shortcutsLabel);
+    this.shortcutsBtn.title = ui.shortcutsLabel;
+    this.shortcutsTipEl.textContent = ui.shortcuts;
     this.soundBtn.setAttribute('aria-label', ui.soundLabel);
     this.soundBtn.title = `${ui.soundLabel} (M)`;
     this.backBtn.setAttribute('aria-label', ui.previous);
     this.onBtn.setAttribute('aria-label', ui.next);
     this.sideBtn.setAttribute('aria-label', ui.sideB);
-    this.sideB.translate(ui.sideA, ui.filterLow, ui.filterHigh, ui.filterOpen);
+    this.sideB.translate(ui.sideA, ui.filterLow, ui.filterHigh, ui.filterOpen, ui.resetMix);
 
     this.langButtons.forEach((btn) => {
       const isActive = btn.dataset.lang === this.lang;
@@ -459,36 +639,28 @@ class RioAbiertoTurntableApp {
   }
 
   private selectTrack(id: TrackId): void {
+    const wasAsking = this.asking;
     this.groove.unlockIfArmed();
     this.stopAsking();
     this.flip(false);
     const same = id === this.at.track;
     this.at = { track: id, card: 0 };
-    if (same) {
+    if (same && !wasAsking) {
       this.engine.setChoreography(this.getTrackMeta(id).choreography, true);
       this.groove.playDetentClick(1.0);
-    } else this.applyTrack(id, true);
+    } else this.applyTrack(id, true, true);
     this.showCard();
   }
 
   /** Put on the record of a page: its music, its colours and the character of its river. */
-  private applyTrack(id: TrackId, animate: boolean): void {
+  private applyTrack(id: TrackId, animate: boolean, pushUrl = true): void {
     const meta = this.getTrackMeta(id);
 
     this.shell.dataset.track = id;
     document.documentElement.style.setProperty('--track-accent', meta.accentHex);
     document.documentElement.style.setProperty('--track-glow', meta.glowHex);
 
-    // Keep a single tab stop and follow selection only while navigating the tabs.
-    const focusInTabs = this.channelsEl.contains(document.activeElement);
-    this.channelButtons.forEach((btn, trackId) => {
-      const active = trackId === id;
-      btn.tabIndex = active ? 0 : -1;
-      btn.setAttribute('aria-selected', String(active));
-    });
-    const selected = this.channelButtons.get(id)!;
-    this.discContentEl.setAttribute('aria-labelledby', selected.id);
-    if (focusInTabs) selected.focus({ preventScroll: true });
+    this.syncChannelSelection();
 
     // Glide SVG brass tonearm smoothly across the turntable vinyl grooves
     this.placeArm();
@@ -498,14 +670,15 @@ class RioAbiertoTurntableApp {
     this.engine.setChoreography(meta.choreography, animate);
 
     this.updateCredit();
+    this.syncUrl(pushUrl);
   }
 
   private cardsOf({ track, felt }: Place): Card[] {
-    if (felt === undefined) return CONTENT[this.lang][track].cards;
+    if (felt === undefined) return cardsOfPage(this.lang, track, Boolean(PHOTO));
     // Meet the visitors where they are, and invite them to come along.
     const ui = UI_STRINGS[this.lang];
     return [
-      { title: ui.arrivalReplies[felt] },
+      { title: ui.arrivalReplies[felt], spoken: true },
       { lead: ui.arrivalInvitations[felt], go: { label: ui.comeAndTry, to: 'contact' } },
       { lead: ui.arrivalAbout, go: { label: ui.arrivalMore, to: 'method' } },
     ];
@@ -524,7 +697,7 @@ class RioAbiertoTurntableApp {
 
   private stepTo(place: Place, direction: Direction = 1, byHand = true): Step {
     return {
-      card: this.buildCard(this.cardsOf(place)[place.card], place.felt !== undefined && place.card === 0),
+      card: this.buildCard(this.cardsOf(place)[place.card]),
       arrive: () => {
         const { track } = this.at;
         this.at = place;
@@ -562,19 +735,49 @@ class RioAbiertoTurntableApp {
     this.cards.turn(1, this.stepTo({ ...this.at, card: (card + 1) % this.cardsOf(this.at).length }, 1, false));
   }
 
-  private showCard(): void {
+  private showCard(patience = 0): void {
     this.discContentEl.ariaLive = 'polite';
-    this.cards.show(this.asking
-      ? this.buildQuestion()
-      : this.buildCard(this.cardsOf(this.at)[this.at.card], this.at.felt !== undefined && this.at.card === 0));
-    this.markStep();
+    this.cards.show(this.asking ? this.buildQuestion() : this.buildCard(this.cardsOf(this.at)[this.at.card]));
+    this.markStep(patience);
+  }
+
+  private jumpToCard(index: number): void {
+    if (this.asking || this.flipped || index === this.at.card) return;
+    const direction: Direction = index > this.at.card ? 1 : -1;
+    this.cards.turn(direction, this.stepTo({ ...this.at, card: index }, direction, true));
+  }
+
+  private syncProgress(durationMs?: number): void {
+    const canLoop = !this.asking && !this.flipped && this.at.track !== 'contact'
+      && this.engine.getPlaying() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.discContentEl.classList.toggle('is-ticking', canLoop);
+    if (durationMs !== undefined) {
+      this.discContentEl.style.setProperty('--step-ms', `${Math.round(durationMs)}ms`);
+    }
   }
 
   private markStep(patience = 0): void {
-    const cards = this.cardsOf(this.at), { card } = this.at;
-    this.dotsEl.replaceChildren(...cards.map((_, i) => el('i', i === card ? 'is-active' : '')));
-    const { title = '', lead = '', text = '' } = cards[card];
-    this.due = performance.now() + Math.max(patience, READING_MS + LETTER_MS * (title + lead + text).length);
+    const cards = this.cardsOf(this.at), { card, track, felt } = this.at;
+    const meta = this.getTrackMeta(track);
+    const { title = '', lead = '', text = '', photo = false } = cards[card];
+    const showChapter = !this.asking && !photo && felt === undefined;
+    this.chapterEl.textContent = showChapter ? `${meta.number} · ${CONTENT[this.lang][track].navLabel}` : '';
+    this.chapterEl.hidden = !showChapter;
+
+    this.dotsEl.replaceChildren(...cards.map((_, i) => {
+      const active = i === card;
+      const dot = el('button', active ? 'card-dot is-active' : 'card-dot');
+      dot.type = 'button';
+      dot.setAttribute('aria-label', `${i + 1} / ${cards.length}`);
+      if (active) dot.setAttribute('aria-current', 'true');
+      dot.addEventListener('click', () => this.jumpToCard(i));
+      return dot;
+    }));
+
+    this.discContentEl.classList.toggle('shows-photo', photo && !this.asking);
+    const wait = Math.max(patience, READING_MS + LETTER_MS * (title + lead + text).length);
+    this.due = performance.now() + wait;
+    this.syncProgress(wait);
   }
 
   private updateCredit(): void {
@@ -587,10 +790,13 @@ class RioAbiertoTurntableApp {
       a.title = hint;
       return a;
     };
-    const { excerpt } = UI_STRINGS[this.lang];
+    const { excerpt, legal } = UI_STRINGS[this.lang];
     this.songCreditEl.replaceChildren(
       link(title, source, `${title} (${excerpt})`), ` ${artist} · `, link(licence, licenceUrl, licenceUrl),
     );
+    if (CONTACT_INFO.address) {
+      this.songCreditEl.append(' · ', link(legal, `./privacy.html?lang=${this.lang}`, legal));
+    }
   }
 
   private goButton(className: string, label: string, target: TrackId): HTMLButtonElement {
@@ -610,10 +816,17 @@ class RioAbiertoTurntableApp {
     return card;
   }
 
-  private buildCard({ title, lead, text, go, contact }: Card, spoken: boolean): HTMLElement {
-    const card = el('div', 'card');
-    if (title) card.append(el('h1', spoken ? 'card-title is-spoken' : 'card-title', title));
-    if (lead) card.append(el('p', 'card-lead', lead));
+  private buildCard({ title, lead, text, spoken, photo, go, contact }: Card): HTMLElement {
+    const card = el('div', photo ? 'card is-photo' : 'card'), voice = spoken ? ' is-spoken' : '';
+    if (photo) {
+      const picture = el('img');
+      picture.src = PHOTO;
+      picture.alt = CONTACT_INFO.name;
+      picture.draggable = false;
+      card.append(picture);
+    }
+    if (title) card.append(el('h1', 'card-title' + voice, title));
+    if (lead) card.append(el('p', 'card-lead' + voice, lead));
     if (text) card.append(el('p', 'card-text', text));
     if (go) card.append(this.goButton('card-go', go.label, go.to));
     if (contact === 'write') card.append(...this.buildWrite());

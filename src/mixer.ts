@@ -2,8 +2,10 @@ import { drumSamples, type Drum } from './drums.ts';
 
 /** Volume of each drum at its loudest, and how much of it goes to the left or right. */
 const LEVELS: Record<Drum, [volume: number, pan: number]> = {
-  kick: [.27, 0], clap: [.15, .08], shaker: [.075, -.3], conga: [.12, .32], wave: [.24, 0],
+  kick: [.36, 0], clap: [.34, .08], shaker: [.17, -.3], conga: [.3, .32], wave: [.24, 0],
 };
+/** The record steps back this far while the drums play along. */
+const BACKING = .72;
 const LOWEST = 10;
 const HIGHEST = 20000;
 /** Around its middle the filter lets everything through. */
@@ -13,6 +15,7 @@ export const DETENT = .07;
 export class Mixer {
   /** The record comes in here. */
   readonly input: GainNode;
+  private record: GainNode;
   private ctx: BaseAudioContext;
   private out: AudioNode;
   private low: BiquadFilterNode;
@@ -30,7 +33,8 @@ export class Mixer {
     this.input = ctx.createGain();
     this.low = this.filter('lowpass', HIGHEST, -3);
     this.high = this.filter('highpass', LOWEST, -3);
-    this.input.connect(this.low).connect(this.high).connect(out);
+    this.record = ctx.createGain();
+    this.input.connect(this.record).connect(this.low).connect(this.high).connect(out);
     this.drums = this.bus();
 
     // Every echo comes back a little softer and duller than the one before.
@@ -72,6 +76,11 @@ export class Mixer {
     // The edge of the filter sings a little.
     this.low.Q.setTargetAtTime(turn < 0 ? -3 + 5 * Math.min(1, depth * 3) : -3, now, .03);
     this.high.Q.setTargetAtTime(turn > 0 ? -3 + 6 * Math.min(1, depth * 3) : -3, now, .03);
+  }
+
+  /** Makes room for the drums. */
+  setBeat(on: boolean) {
+    this.record.gain.setTargetAtTime(on ? BACKING : 1, this.ctx.currentTime, .06);
   }
 
   setEcho(on: boolean) {

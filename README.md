@@ -4,6 +4,21 @@
 
 Created in [T3 Code](https://t3.codes).
 
+## What is still to come
+
+These places are ready and stay hidden until there is something to put into them:
+
+- **Katrin's photo:** save it as `assets/katrin.jpg`, square, 1200 × 1200 pixels and below 300 KB, with the face in the
+  middle. It then opens the page "Katrin" and fills the whole label.
+- **Voices from the group:** add them to `VOICES` in `src/data/content.ts`, in all three languages. Up to 100 letters fit
+  well. Only use real sentences, with the permission of those who said them.
+- **Legal page:** fill in `address` (and `vatNumber`, if there is one) in `CONTACT_INFO` in the same file. The page is then
+  built and linked below the record. Its text is in `src/data/privacy.ts`. Katrin should have it checked first.
+- **Email:** the one in `CONTACT_INFO` is a placeholder.
+
+`public/preview.jpg` is the picture that appears when somebody shares the page. The fonts are in `assets/fonts` with
+their licence, so the page loads nothing from other companies.
+
 ## Music
 
 Each page plays an excerpt of a recording that its musicians have released for everybody to use. The page

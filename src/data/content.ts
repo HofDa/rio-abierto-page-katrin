@@ -14,6 +14,10 @@ export interface Card {
   title?: string;
   /** A sentence in large type. */
   lead?: string;
+  /** Somebody says these words, so they are set in italics. */
+  spoken?: true;
+  /** Katrin's photo fills the card. */
+  photo?: true;
   text?: string;
   go?: { label: string; to: TrackId };
   /** The ways to reach Katrin. */
@@ -37,6 +41,7 @@ export interface UiStrings {
   copiedEmail: string;
   writeEmail: string;
   hintKeys: string;
+  hintRiver: string;
   arrivalQuestion: string;
   /** Tired, restless, curious, happy and calm, in the order of FEELINGS. */
   arrivalWords: string[];
@@ -49,6 +54,7 @@ export interface UiStrings {
   previous: string;
   next: string;
   comeAndTry: string;
+  legal: string;
   circleClosed: string;
   stillness: string;
   /** The hidden side of the record, and the hint for those who like to scratch. */
@@ -58,6 +64,10 @@ export interface UiStrings {
   filterLow: string;
   filterHigh: string;
   filterOpen: string;
+  resetMix: string;
+  checkIn: string;
+  shortcutsLabel: string;
+  shortcuts: string;
 }
 
 export interface TrackMeta {
@@ -77,7 +87,21 @@ export const CONTACT_INFO = {
   // A placeholder until Katrin has decided on an address.
   email: 'kontakt@katrin-unterhofer.it',
   instagram: 'unterhoferkatrin',
+  /** Street, postcode and town. The legal page is built and linked once this is filled in. */
+  address: '',
+  /** Partita IVA, if there is one. */
+  vatNumber: '',
 };
+
+/** What somebody from the group says. It gets a card of its own on the page. */
+export interface Voice {
+  page: 'sessions' | 'about';
+  name: string;
+  words: Record<Lang, string>;
+}
+
+/** Only real sentences, and only with the permission of those who said them. */
+export const VOICES: Voice[] = [];
 
 export const TRACKS: TrackMeta[] = [
   {
@@ -134,6 +158,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     copiedEmail: 'Kopiert',
     writeEmail: 'E-Mail schreiben',
     hintKeys: 'Dreh die Platte mit der Hand',
+    hintRiver: 'Berühre das Wasser · spiel den Kreis',
     arrivalQuestion: 'Wie fühlst du dich heute?',
     arrivalWords: ['müde', 'unruhig', 'neugierig', 'froh', 'ruhig'],
     arrivalReplies: [
@@ -157,6 +182,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     previous: 'Zurück',
     next: 'Weiter',
     comeAndTry: 'Dabei sein',
+    legal: 'Rechtliches',
     circleClosed: 'Jede Stimme hat ihren Platz.',
     stillness: 'Stille · drei Atemzüge',
     sideA: 'Seite A',
@@ -165,6 +191,10 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     filterLow: 'Tiefen',
     filterHigh: 'Höhen',
     filterOpen: 'offen',
+    resetMix: 'Mix zurücksetzen',
+    checkIn: 'Wie fühlst du dich?',
+    shortcutsLabel: 'Tastenkürzel',
+    shortcuts: '1–5 Seiten · ← → Karten · Leertaste Pause · M Klang · B Mischpult · L Sprache',
   },
   it: {
     htmlTitle: 'Katrin Unterhofer — Istruttrice Certificata Rio Abierto',
@@ -177,6 +207,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     copiedEmail: 'Copiata',
     writeEmail: 'Scrivi e-mail',
     hintKeys: 'Gira il disco con la mano',
+    hintRiver: 'Tocca l’acqua · suona il cerchio',
     arrivalQuestion: 'Cosa senti oggi?',
     arrivalWords: ['stanchezza', 'agitazione', 'curiosità', 'gioia', 'calma'],
     arrivalReplies: [
@@ -200,6 +231,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     previous: 'Indietro',
     next: 'Avanti',
     comeAndTry: 'Vieni a provare',
+    legal: 'Note legali',
     circleClosed: 'Ogni voce ha il suo posto.',
     stillness: 'Silenzio · tre respiri',
     sideA: 'Lato A',
@@ -208,6 +240,10 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     filterLow: 'Bassi',
     filterHigh: 'Alti',
     filterOpen: 'aperto',
+    resetMix: 'Azzera mix',
+    checkIn: 'Cosa senti oggi?',
+    shortcutsLabel: 'Scorciatoie',
+    shortcuts: '1–5 pagine · ← → schede · Spazio pausa · M suono · B mixer · L lingua',
   },
   en: {
     htmlTitle: 'Katrin Unterhofer — Certified Rio Abierto Trainer',
@@ -220,6 +256,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     copiedEmail: 'Copied',
     writeEmail: 'Send Email',
     hintKeys: 'Turn the record by hand',
+    hintRiver: 'Touch the water · play the circle',
     arrivalQuestion: 'How do you feel today?',
     arrivalWords: ['tired', 'restless', 'curious', 'happy', 'calm'],
     arrivalReplies: [
@@ -243,6 +280,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     previous: 'Back',
     next: 'Next',
     comeAndTry: 'Come and try',
+    legal: 'Legal',
     circleClosed: 'Every voice has its place.',
     stillness: 'Stillness · three breaths',
     sideA: 'Side A',
@@ -251,6 +289,10 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     filterLow: 'Lows',
     filterHigh: 'Highs',
     filterOpen: 'open',
+    resetMix: 'Reset mix',
+    checkIn: 'How do you feel?',
+    shortcutsLabel: 'Keyboard shortcuts',
+    shortcuts: '1–5 pages · ← → cards · Space pause · M sound · B mixer · L language',
   },
 };
 
@@ -399,3 +441,15 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
     },
   },
 };
+
+const PHOTO_TITLE: Record<Lang, string> = { de: 'Ich bin Katrin', it: 'Sono Katrin', en: 'I’m Katrin' };
+const QUOTES: Record<Lang, [open: string, close: string]> = { de: ['„', '“'], it: ['«', '»'], en: ['“', '”'] };
+
+/** The cards of a page. The photo opens Katrin's page, and the voices of the group follow the first card. */
+export function cardsOfPage(lang: Lang, page: TrackId, photo: boolean, voices = VOICES): Card[] {
+  const cards = [...CONTENT[lang][page].cards], [open, close] = QUOTES[lang];
+  if (photo && page === 'about') cards.unshift({ photo: true, title: PHOTO_TITLE[lang] });
+  cards.splice(1, 0, ...voices.filter((voice) => voice.page === page)
+    .map(({ name, words }): Card => ({ lead: open + words[lang] + close, text: `— ${name}`, spoken: true })));
+  return cards;
+}

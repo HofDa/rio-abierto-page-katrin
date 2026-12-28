@@ -400,6 +400,11 @@ export class River {
   /** Before the river flows, its pieces show one picture for each feeling. */
   depict() {
     this.scene = 'pictures';
+    this.chosen = -1;
+    this.lamps.forEach(lamp => {
+      lamp.lit = false;
+      lamp.glow = 0;
+    });
     for (const v of this.vertices) v.loose = 0;
   }
 

@@ -136,7 +136,8 @@ export class Cards {
   private fit(card: HTMLElement): void {
     const { transform } = card.style;
     card.style.transform = 'none';
-    const disc = this.disc.getBoundingClientRect(), floor = card.getBoundingClientRect().bottom;
+    const disc = this.disc.getBoundingClientRect();
+    const { top: ceiling, bottom: floor } = card.getBoundingClientRect();
     const middle = { x: disc.x + disc.width / 2, y: disc.y + disc.height / 2 };
     const lines = () => [...card.children].flatMap((part) => {
       if (part.matches('.card-go')) {
@@ -148,7 +149,8 @@ export class Cards {
       range.selectNodeContents(part);
       return [...range.getClientRects()];
     });
-    const fits = () => lines().every(({ left, right, top, bottom, height }) => bottom <= floor + 2
+    const fits = () => lines().every(({ left, right, top, bottom, height }) =>
+      top >= ceiling - 2 && bottom <= floor + 2
       && [left, right].every((x) => [top + height * .2, bottom - height * .2].every((y) =>
         Math.hypot(x - middle.x, y - middle.y) < disc.width * .474)));
     for (let size = 100; size >= 60; size -= 3) {

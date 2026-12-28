@@ -1,3 +1,5 @@
+@import './fonts.css';
+
 *,
 *::before,
 *::after {
@@ -76,10 +78,11 @@ a:focus-visible {
   height: 100dvh;
   overflow: hidden;
   background:
-    radial-gradient(circle at 50% var(--middle), color-mix(in srgb, var(--track-glow) 42%, transparent), transparent 68%),
-    linear-gradient(155deg, rgb(255 214 150 / 26%), transparent 36%, rgb(45 10 8 / 42%)),
+    radial-gradient(circle at 50% var(--middle), color-mix(in srgb, var(--track-glow) 38%, transparent), transparent 64%),
+    radial-gradient(ellipse at 50% var(--middle), transparent 56%, rgb(34 9 7 / 38%) 100%),
+    linear-gradient(155deg, rgb(255 214 150 / 18%), transparent 34%, rgb(45 10 8 / 44%)),
     var(--wood) center / 900px,
-    linear-gradient(100deg, #a4562f, #8c4326 45%, #9c4f2c);
+    linear-gradient(100deg, #9d512c, #863f24 45%, #964b2a);
   color: var(--cream);
 }
 
@@ -130,8 +133,24 @@ a:focus-visible {
 }
 
 [data-playing="true"] #strobe-dots-layer,
+[data-playing="true"] #vinyl-spin-layer,
 [data-playing="true"] .mosaic-ring {
   will-change: transform;
+}
+
+.breath-halo {
+  fill: none;
+  stroke: #ffe6b8;
+  stroke-width: 10;
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 0 0;
+  transition: opacity 0.8s ease;
+}
+
+.is-resting .breath-halo {
+  opacity: calc(0.14 + 0.54 * var(--breath, 0));
+  transform: scale(calc(1 + 0.045 * var(--breath, 0)));
 }
 
 .river-surface {
@@ -194,7 +213,7 @@ a:focus-visible {
 .ring-word-text {
   font-family: var(--font-serif);
   font-style: italic;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.4px;
   fill: var(--ink);
   pointer-events: none;
@@ -273,6 +292,20 @@ a:focus-visible {
 }
 
 /* The words shrink by --fit when a card is too full. The cards hang on an arc around a point far below. */
+.disc-chapter {
+  position: absolute;
+  top: 6.4cqh;
+  left: 50%;
+  translate: -50%;
+  z-index: 2;
+  font: 500 max(9.5px, 2.75cqw)/1 var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgb(116 47 28 / 74%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .card {
   position: absolute;
   inset: 0 0 21cqh;
@@ -280,14 +313,15 @@ a:focus-visible {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: calc(4cqh * var(--fit, 1));
-  padding-top: 8cqh;
+  gap: calc(3.8cqh * var(--fit, 1));
+  padding-top: 10.5cqh;
   transform-origin: 50% 180cqh;
 }
 
 .is-asking .card {
   inset: 0;
   padding: 0;
+  gap: calc(3.2cqh * var(--fit, 1));
 }
 
 .card.is-appearing {
@@ -313,7 +347,7 @@ a:focus-visible {
   line-height: 0.95;
 }
 
-.card-title.is-spoken {
+.is-spoken {
   font-style: italic;
 }
 
@@ -412,51 +446,158 @@ a:focus-visible {
 
 .card-dots {
   display: flex;
+  align-items: center;
   gap: max(6px, 1.7cqw);
 }
 
-.card-dots i {
-  width: max(7px, 1.8cqw);
-  aspect-ratio: 1;
-  border-radius: 50%;
+.card-dot {
+  position: relative;
+  width: max(8px, 2cqw);
+  height: max(8px, 2cqw);
+  border-radius: 99px;
   background: rgb(140 61 38 / 32%);
-  transition: background 0.4s ease;
+  transition: width 0.35s ease, background 0.35s ease;
 }
 
-.card-dots .is-active {
+.card-dot::before {
+  content: '';
+  position: absolute;
+  inset: -11px -4px;
+}
+
+.card-dot.is-active {
+  width: max(22px, 6.2cqw);
+  background: rgb(140 61 38 / 22%);
+}
+
+.card-dot.is-active::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   background: var(--track-accent);
+  transform-origin: left center;
 }
 
-/* The pages below the ring already lead on. */
+.center-disc.is-ticking .card-dot.is-active::after {
+  animation: dot-progress var(--step-ms, 6000ms) linear forwards;
+}
+
+.center-disc:is(:hover, :focus-within) .card-dot.is-active::after,
+[data-playing="false"] .card-dot.is-active::after {
+  animation-play-state: paused;
+}
+
+@keyframes dot-progress {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* The photo covers the whole label, like the print on a picture disc. */
+.is-photo {
+  justify-content: flex-end;
+  padding-bottom: 3cqh;
+  color: #fff4dc;
+}
+
+.is-photo img,
+.is-photo::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 100cqw;
+  height: 100cqh;
+  border-radius: 50%;
+}
+
+.is-photo img {
+  z-index: -2;
+  object-fit: cover;
+}
+
+.is-photo::before {
+  background: linear-gradient(transparent 52%, rgb(38 10 18 / 72%) 82%);
+}
+
+.is-photo .card-title {
+  font-size: calc(11.5cqw * var(--fit, 1));
+}
+
+.shows-photo .card-steps {
+  color: #fff4dc;
+}
+
+.shows-photo .card-dot:not(.is-active) {
+  background: rgb(255 244 220 / 55%);
+}
+
+.shows-photo .card-dot.is-active {
+  background: rgb(255 244 220 / 32%);
+}
+
+@container (max-width: 240px) {
+  .disc-chapter {
+    top: 5.5cqh;
+    font-size: 9px;
+  }
+
+  .card-title {
+    font-size: max(20px, 16.5cqw * var(--fit, 1));
+  }
+
+  .card-text {
+    font-size: max(14.5px, 6cqw * var(--fit, 1));
+  }
+}
+
 @container (max-width: 200px) {
   .ask-hint + .card-link {
-    display: none;
+    min-height: 28px;
+    font-size: 13.5px;
+  }
+
+  .card-text {
+    max-width: 86cqw;
   }
 }
 
 @container (max-width: 180px) {
   .card-go,
   .card-link {
-    min-height: 34px;
-    font-size: 14px;
+    min-height: 32px;
+    font-size: 13.5px;
   }
 }
 
-/* Fingers swipe. The dots are enough for them, and the words get the room of the arrows. */
+@container (max-width: 145px) {
+  .ask-hint + .card-link {
+    display: none;
+  }
+}
+
+/* On touchscreens keep compact arrows flanking the dots so both swipe and tap work naturally. */
 @media (hover: none) {
   .card {
-    bottom: 13cqh;
-    padding-top: 6cqh;
+    bottom: 16cqh;
+    padding-top: 9.5cqh;
   }
 
   .card-steps {
-    bottom: 6.5cqh;
+    bottom: 5cqh;
   }
 
   .card-arrow {
-    position: absolute;
-    opacity: 0;
-    pointer-events: none;
+    width: 30px;
+    height: 28px;
+    font-size: 22px;
+    opacity: 0.62;
   }
 }
 
@@ -527,7 +668,7 @@ a:focus-visible {
 }
 
 .pad-name {
-  font: italic 600 15.5px var(--font-serif);
+  font: italic 700 15.5px var(--font-serif);
   letter-spacing: 0.02em;
   fill: var(--ink);
   pointer-events: none;
@@ -553,6 +694,25 @@ a:focus-visible {
 
 .pad:is([aria-pressed="true"], .is-down) .pad-icon {
   stroke: #2b0f1c;
+}
+
+.pad-led {
+  fill: color-mix(in srgb, var(--ink) 52%, transparent);
+  pointer-events: none;
+  transition: fill 0.15s ease;
+}
+
+.pad:is([aria-pressed="true"], .is-down) .pad-led {
+  fill: #2b0f1c;
+}
+
+.drop-rise {
+  fill: none;
+  stroke: #fff4dc;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  pointer-events: none;
+  filter: drop-shadow(0 0 4px #ffc83d);
 }
 
 .pad:focus-visible .pad-face,
@@ -585,6 +745,10 @@ a:focus-visible {
   fill: var(--cream);
 }
 
+.knob-end {
+  fill: rgb(255 241 214 / 42%);
+}
+
 .knob-rim {
   fill: url(#bezel-metal);
   stroke: rgb(20 4 12 / 60%);
@@ -609,9 +773,44 @@ a:focus-visible {
 }
 
 .knob-name {
-  font: italic 600 14.5px var(--font-serif);
+  font: italic 700 14px var(--font-serif);
   fill: var(--cream);
   pointer-events: none;
+}
+
+.knob-state {
+  font: 500 7.2px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  fill: rgb(255 241 214 / 64%);
+  pointer-events: none;
+}
+
+.knob-state.is-turned {
+  fill: #ffe1a1;
+}
+
+.mix-reset {
+  position: absolute;
+  bottom: -26px;
+  left: 50%;
+  translate: -50%;
+  padding: 5px 12px;
+  border: 1px solid rgb(220 163 94 / 58%);
+  border-radius: 99px;
+  background: rgb(36 12 24 / 92%);
+  color: var(--cream);
+  font: 500 11px/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease, background 0.2s ease;
+}
+
+[data-side="b"].is-mixing .mix-reset {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .counts circle {
@@ -741,6 +940,51 @@ a:focus-visible {
 
 #sound-toggle-btn {
   left: calc(50% + var(--corner-x));
+  transition: transform 0.25s ease, opacity 0.25s ease, box-shadow 0.3s ease;
+}
+
+#sound-toggle-btn.is-armed {
+  opacity: 0.9;
+}
+
+#sound-toggle-btn.is-armed .sound-wave {
+  opacity: 0.55;
+}
+
+#sound-toggle-btn.is-active {
+  box-shadow:
+    inset 0 1px 1px #fffbe6,
+    0 0 0 2px color-mix(in srgb, var(--track-accent) 72%, #ffe6a8),
+    0 0 0 5px rgb(48 14 12 / 35%),
+    0 3px 8px rgb(40 8 6 / 45%);
+}
+
+#sound-toggle-btn:not(.is-active, .is-armed) {
+  opacity: 0.78;
+}
+
+#sound-toggle-btn.is-loading {
+  animation: sound-pulse 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes sound-pulse {
+  from {
+    box-shadow:
+      inset 0 1px 1px #fffbe6,
+      0 0 0 2px rgb(255 224 174 / 35%),
+      0 3px 6px rgb(40 8 6 / 45%);
+  }
+
+  to {
+    box-shadow:
+      inset 0 1px 1px #fffbe6,
+      0 0 0 5px color-mix(in srgb, var(--track-accent) 80%, #ffe6a8),
+      0 3px 10px rgb(40 8 6 / 45%);
+  }
+}
+
+.is-asking #rpm-toggle-btn {
+  opacity: 0.65;
 }
 
 [data-playing="true"] .play-icon,
@@ -756,6 +1000,7 @@ a:focus-visible {
 .mixer-brand,
 .mixer-channels,
 .lang-bank,
+.checkin-btn,
 .stage-notes {
   position: absolute;
   z-index: 2;
@@ -768,6 +1013,7 @@ a:focus-visible {
   align-items: center;
   gap: 10px;
   text-align: left;
+  text-shadow: 0 1px 4px rgb(42 12 10 / 62%);
 }
 
 .brand-mark {
@@ -800,6 +1046,15 @@ a:focus-visible {
   translate: 0 -50%;
   display: grid;
   grid-auto-rows: var(--stop);
+  transition: opacity 0.4s ease;
+}
+
+.is-asking .mixer-channels {
+  opacity: 0.72;
+}
+
+.is-asking .mixer-channels:is(:hover, :focus-within) {
+  opacity: 1;
 }
 
 .track-river {
@@ -907,6 +1162,37 @@ a:focus-visible {
   background: currentColor;
 }
 
+/* Quiet trigger to revisit the five-feeling check-in without reloading. */
+.checkin-btn {
+  left: 18px;
+  bottom: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 5px 11px 5px 8px;
+  border: 1px solid rgb(255 224 174 / 28%);
+  border-radius: 99px;
+  background: rgb(42 14 12 / 34%);
+  color: #ffe6c4;
+  font-size: 13px;
+  text-shadow: 0 1px 3px rgb(40 10 8 / 60%);
+  transition: opacity 0.35s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.checkin-btn svg {
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
+  opacity: 0.9;
+  flex-shrink: 0;
+}
+
+.is-asking .checkin-btn {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* The way to turn the record by hand, and what is playing, by whom, and under which licence */
 .stage-notes {
   right: 18px;
@@ -917,10 +1203,49 @@ a:focus-visible {
   line-height: 1.45;
   text-align: right;
   text-wrap: balance;
+  text-shadow: 0 1px 3px rgb(40 10 8 / 62%);
+}
+
+.stage-hint-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-bottom: 6px;
 }
 
 .stage-hint {
-  margin-bottom: 6px;
+  margin: 0;
+}
+
+.shortcuts-btn {
+  display: none;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid rgb(255 224 174 / 38%);
+  border-radius: 50%;
+  background: rgb(42 14 12 / 34%);
+  color: #ffe6c4;
+  font: 500 11px/1 var(--font-mono);
+}
+
+.shortcuts-tip {
+  margin-bottom: 7px;
+  padding: 6px 9px;
+  border: 1px solid rgb(255 224 174 / 28%);
+  border-radius: 8px;
+  background: rgb(38 12 18 / 88%);
+  color: #fff1d6;
+  font: 500 11px/1.45 var(--font-mono);
+  text-align: right;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .shortcuts-btn {
+    display: inline-grid;
+  }
 }
 
 .song-credit a {
@@ -968,6 +1293,20 @@ a:focus-visible {
     color: var(--ink);
   }
 
+  .card-dot:not(.is-active):hover {
+    background: rgb(140 61 38 / 58%);
+  }
+
+  .checkin-btn:hover,
+  .shortcuts-btn:hover {
+    background: rgb(42 14 12 / 54%);
+    border-color: rgb(255 224 174 / 52%);
+  }
+
+  .mix-reset:hover {
+    background: rgb(62 20 36 / 96%);
+  }
+
   .lang-btn:hover {
     opacity: 1;
   }
@@ -1000,13 +1339,32 @@ a:focus-visible {
     transition: none;
   }
 
-  .is-calling .arm-lamp {
+  .is-calling .arm-lamp,
+  #sound-toggle-btn.is-loading {
     animation: none;
     opacity: 1;
+  }
+
+  .breath-halo,
+  .center-disc.is-ticking .card-dot.is-active::after {
+    animation: none;
   }
 }
 
 /* Room for the pages beside the record is scarce here. */
+@media (max-width: 1320px) and (min-aspect-ratio: 1/1) {
+  .checkin-btn {
+    width: 34px;
+    min-height: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .checkin-label {
+    display: none;
+  }
+}
+
 @media (max-width: 1100px) and (min-aspect-ratio: 1/1) {
   .brand-text {
     gap: 4px;
@@ -1038,8 +1396,19 @@ a:focus-visible {
   }
 
   .brand-mark,
-  .stage-hint {
+  .stage-hint-row,
+  .shortcuts-tip,
+  .checkin-label {
     display: none;
+  }
+
+  .checkin-btn {
+    left: 12px;
+    bottom: 8px;
+    width: 32px;
+    min-height: 32px;
+    padding: 0;
+    justify-content: center;
   }
 
   .mixer-channels {
@@ -1051,7 +1420,7 @@ a:focus-visible {
 @media (max-aspect-ratio: 1/1) {
   .deck-shell {
     --top: calc(62px + env(safe-area-inset-top));
-    --bottom: calc(98px + env(safe-area-inset-bottom));
+    --bottom: calc(102px + env(safe-area-inset-bottom));
     --size: min(114vw, (100dvh - var(--top) - var(--bottom)) * 0.935);
     --middle: calc((100dvh + var(--top) - var(--bottom)) / 2 + 6px);
     --corner-x: min(var(--size) * 0.41, 50vw - var(--button) / 2 - 9px);
@@ -1067,6 +1436,8 @@ a:focus-visible {
   #rpm-toggle-btn {
     top: calc(var(--middle) - var(--corner-y));
     left: calc(50% - var(--corner-x));
+    width: calc(var(--button) * 0.84);
+    font-size: calc(var(--button) * 0.31);
   }
 
   .mixer-brand {
@@ -1087,6 +1458,19 @@ a:focus-visible {
   .lang-btn {
     width: 38px;
     height: 42px;
+  }
+
+  .checkin-btn {
+    left: 10px;
+    bottom: calc(70px + env(safe-area-inset-bottom));
+    width: 32px;
+    min-height: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .checkin-label {
+    display: none;
   }
 
   .mixer-channels {
@@ -1117,12 +1501,16 @@ a:focus-visible {
 
   .stage-notes {
     right: 0;
-    bottom: calc(71px + env(safe-area-inset-bottom));
+    bottom: calc(74px + env(safe-area-inset-bottom));
     width: 100%;
+    padding-inline: 48px;
+    font-size: 11.5px;
+    line-height: 1.3;
     text-align: center;
   }
 
-  .stage-hint {
+  .stage-hint-row,
+  .shortcuts-tip {
     display: none;
   }
 }

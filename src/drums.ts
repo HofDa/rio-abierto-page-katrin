@@ -15,7 +15,7 @@ export const GROOVES: Record<TrackId, Groove> = {
   // Bossa at a walking pace: a relaxed beat to nod along.
   home: {
     kick: '9..4....9.....5.',
-    clap: '....7.......7...',
+    clap: '....6.......6...',
     shaker: '3.6.3.6.3.6.3.65',
   },
   // The jazz quartet goes to the club, and keeps its swing.
@@ -28,14 +28,14 @@ export const GROOVES: Record<TrackId, Groove> = {
   // Bach after midnight: soft, and slow enough to breathe with the piano.
   about: {
     kick: '7.......7.......7.....3.',
-    clap: '....4.......4.......4...',
-    shaker: '2.4.2.4.2.4.2.4.2.4.2.43',
+    clap: '....8.......8.......8...',
+    shaker: '3.6.3.6.3.6.3.6.3.6.3.64',
   },
   sessions: {
-    kick: '8...8...8...8...',
-    clap: '............5...',
-    conga: '..4..6....5..6.4',
-    shaker: '5263526352635263',
+    kick: '9...9...9...9...',
+    clap: '....9.......9...',
+    conga: '..5..8....6..8.5',
+    shaker: '6374637463746374',
   },
   // Klezmer needs no more than boom and clap.
   contact: {
@@ -84,14 +84,16 @@ export function drumSamples(drum: Drum, rate: number): Float32Array<ArrayBuffer>
   const samples = new Float32Array(Math.ceil(SECONDS[drum] * rate));
   const noise = hiss(drum.length * 7919);
   const snap = sieve(rate, 1350, .9, 'band'), air = sieve(rate, 4800, .7, 'high'), foam = sieve(rate, 2600, .5, 'band');
-  let phase = 0;
+  let phase = 0, knock = 0;
   for (let i = 0; i < samples.length; i++) {
     const t = i / rate;
     let sound = 0;
     if (drum === 'kick') {
-      // The skin gives way and swings back to its low note.
+      // The skin gives way and swings back to its low note. Small speakers only play the knock of the beater.
       phase += 2 * Math.PI * (50 + 130 * Math.exp(-t / .021)) / rate;
-      sound = Math.tanh(1.9 * Math.sin(phase) * Math.exp(-t / .13)) + .12 * noise() * Math.exp(-t / .0025);
+      knock += 2 * Math.PI * (430 + 700 * Math.exp(-t / .009)) / rate;
+      sound = Math.tanh(1.9 * Math.sin(phase) * Math.exp(-t / .13)) + .75 * Math.sin(knock) * Math.exp(-t / .026)
+        + .5 * snap(noise()) * Math.exp(-t / .006);
     } else if (drum === 'clap') {
       // Several hands never meet at quite the same moment.
       let hands = t > .029 ? .8 * Math.exp(-(t - .029) / .055) : 0;

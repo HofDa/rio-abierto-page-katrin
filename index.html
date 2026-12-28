@@ -8,14 +8,21 @@
       name="description"
       content="Katrin Unterhofer — Zertifizierte Rio Abierto Trainerin in Südtirol. Bewegung, Musik, Atem und Präsenz im Kreis (Deutsch, Italiano, English)."
     />
+    <!-- The preview when somebody shares the page. Both addresses change if the page moves to its own domain. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Katrin Unterhofer" />
+    <meta property="og:title" content="Katrin Unterhofer · Río Abierto in Bozen / Bolzano" />
+    <meta property="og:description" content="Bewegung, Musik und Präsenz im Kreis. Movimento, musica e presenza in cerchio." />
+    <meta property="og:url" content="https://hofda.github.io/rio-abierto-page-katrin/" />
+    <meta property="og:image" content="https://hofda.github.io/rio-abierto-page-katrin/preview.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Katrin Unterhofer, Río Abierto. A record inside a river of mosaic." />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#7d3d23" />
     <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=IBM+Plex+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/cormorant-garamond.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/dm-sans.woff2" crossorigin />
   </head>
   <body>
     <div id="app" class="deck-shell is-asking" data-track="home" data-playing="true">
@@ -46,8 +53,23 @@
       <div class="club-light" aria-hidden="true"><i id="club-glow"></i></div>
 
       <main class="turntable-stage">
+        <button type="button" class="checkin-btn" id="checkin-btn">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="10" cy="3.6" r="2.1" />
+            <circle cx="16.1" cy="8" r="2.1" />
+            <circle cx="13.8" cy="15.2" r="2.1" />
+            <circle cx="6.2" cy="15.2" r="2.1" />
+            <circle cx="3.9" cy="8" r="2.1" />
+          </svg>
+          <span class="checkin-label" id="checkin-label"></span>
+        </button>
+
         <div class="stage-notes">
-          <p class="stage-hint" id="hint-keys" aria-hidden="true"></p>
+          <div class="stage-hint-row">
+            <p class="stage-hint" id="hint-keys" aria-hidden="true"></p>
+            <button type="button" class="shortcuts-btn" id="shortcuts-btn" aria-expanded="false" aria-controls="shortcuts-tip">?</button>
+          </div>
+          <p class="shortcuts-tip" id="shortcuts-tip" role="note" hidden></p>
           <p class="song-credit" id="song-credit"></p>
         </div>
 
@@ -129,9 +151,10 @@
               <!-- The dots on the rim show how the platter turns -->
               <g id="strobe-dots-layer"></g>
 
-              <!-- Vinyl, with grooves that stay still -->
+              <!-- Vinyl, with grooves that stay still and a subtle glint that turns with the hand -->
               <circle cx="0" cy="0" r="372" fill="url(#vinyl-surface)" />
               <g id="vinyl-grooves-layer"></g>
+              <g id="vinyl-spin-layer" pointer-events="none"></g>
 
               <!-- Fixed overhead studio sheen on vinyl ring -->
               <path
@@ -140,6 +163,9 @@
                 fill-rule="evenodd"
                 pointer-events="none"
               />
+
+              <!-- Soft breath halo visible during the three-breath pause -->
+              <circle class="breath-halo" cx="0" cy="0" r="308" pointer-events="none" />
 
               <!-- Paper label. It grows once the question has been answered. -->
               <g class="paper">

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SynchronizedGrooveEngine } from '../src/audio.ts';
+import { drumSamples } from '../src/drums.ts';
 import { RECORDS } from '../src/records.ts';
 
 const near = (a, b, within = 1e-6) => assert.ok(Math.abs(a - b) < within, a + ' should equal ' + b);
@@ -252,7 +253,7 @@ test('the drums strike on the beats that were really played, and stop when they 
   const struck = [];
   engine.mixer = {
     hit: (drum, volume, at) => struck.push({ drum, volume, at }), hush() { struck.hushed = struck.length; },
-    setFilter() {}, setEcho() {}, setPace() {}, rise() {}, landed() {},
+    setFilter() {}, setBeat() {}, setEcho() {}, setPace() {}, rise() {}, landed() {},
   };
   for (const track of Object.keys(RECORDS)) {
     engine.setTrack(track);
@@ -279,7 +280,7 @@ test('the drums strike on the beats that were really played, and stop when they 
 test('a rise lands on a beat with everything in place, and a hand on the record calls it off', t => {
   const { engine, advance } = audibleEngine(t);
   let rise;
-  engine.mixer = { hit() {}, hush() {}, setFilter() {}, setEcho() {}, setPace() {}, rise: (gap, at) => { rise = { gap, at }; }, landed() {} };
+  engine.mixer = { hit() {}, hush() {}, setFilter() {}, setBeat() {}, setEcho() {}, setPace() {}, rise: (gap, at) => { rise = { gap, at }; }, landed() {} };
   for (const track of Object.keys(RECORDS)) {
     engine.setTrack(track);
     Object.assign(engine, { waiting: false });
@@ -327,4 +328,14 @@ test('the rewind comes out on an earlier beat and plays on', t => {
   assert.ok(!engine.uses('rewind'));
   const held = advance(500).trackBeat;
   near(advance(1500).trackBeat, held);
+});
+
+test('small speakers without any depth still play the low drum', () => {
+  const rate = 24000, kick = drumSamples('kick', rate);
+  const rest = kick.slice(), part = 1 - Math.exp(-2 * Math.PI * 350 / rate);
+  for (let pass = 0; pass < 3; pass++) {
+    let low = 0;
+    for (let i = 0; i < rest.length; i++) rest[i] -= low += part * (rest[i] - low);
+  }
+  assert.ok(Math.max(...rest.map(Math.abs)) > .25);
 });

@@ -22,8 +22,8 @@ export interface TurntableCallbacks {
   sampleSync: () => MusicSyncState;
   /** A new bar of the music begins. */
   onBar?: () => void;
-  /** Once for every frame, with what is sounding in it. */
-  onFrame?: (sync: MusicSyncState) => void;
+  /** Once for every frame, with what is sounding in it and the stillness breath (0 while playing). */
+  onFrame?: (sync: MusicSyncState, restBreath: number) => void;
   /** A hand reached one of the places, at one of three depths. */
   onSplash?: (place: number, depth: number) => void;
   /** All eight places around the ring have been touched. */
@@ -36,11 +36,13 @@ export interface TurntableCallbacks {
 export class Turntable {
   private svg: SVGSVGElement;
   private rim: SVGGElement;
+  private vinylSpin: SVGGElement | null;
   private water: Water;
   private size = 0;
   private callbacks: TurntableCallbacks;
 
   private rafId: number | null = null;
+  private stillTimer: ReturnType<typeof setInterval> | null = null;
   private lastTs = 0;
 
   private isPlaying = true;
@@ -78,9 +80,6 @@ export class Turntable {
     this.svg = svg;
     this.callbacks = callbacks;
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (this.reducedMotion) {
-      this.isPlaying = false;
-    }
     this.drive = 0;
 
     const rim = svg.querySelector<SVGGElement>('#strobe-dots-layer');
@@ -92,6 +91,7 @@ export class Turntable {
     this.water = new Water(water);
     this.water.send(['depict']);
     this.rim = rim;
+    this.vinylSpin = svg.querySelector<SVGGElement>('#vinyl-spin-layer');
 
     this.buildStaticVinylDetails();
     // Measure the drawing above the water, since the water may replace its canvas.
@@ -148,6 +148,41 @@ export class Turntable {
       dots.appendChild(dot);
     }
     this.rim.appendChild(dots);
+
+    // Subtle specular arcs and index marks on the vinyl itself so hand-turning feels physical.
+    if (this.vinylSpin) {
+      const spinFrag = document.createDocumentFragment();
+      for (const [r, startDeg, spanDeg, opacity, width] of [
+        [338, -28, 34, 0.16, 18],
+        [338, 152, 34, 0.14, 18],
+        [356, 36, 18, 0.11, 5],
+        [318, 216, 18, 0.1, 5],
+      ] as const) {
+        const a0 = startDeg * DEG2RAD, a1 = (startDeg + spanDeg) * DEG2RAD;
+        const arc = document.createElementNS(SVG_NS, 'path');
+        arc.setAttribute(
+          'd',
+          `M ${fmt(Math.cos(a0) * r)} ${fmt(Math.sin(a0) * r)} A ${r} ${r} 0 0 1 ${fmt(Math.cos(a1) * r)} ${fmt(Math.sin(a1) * r)}`,
+        );
+        arc.setAttribute('fill', 'none');
+        arc.setAttribute('stroke', `rgba(255, 224, 174, ${opacity})`);
+        arc.setAttribute('stroke-width', String(width));
+        arc.setAttribute('stroke-linecap', 'round');
+        spinFrag.appendChild(arc);
+      }
+      for (const deg of [0, 180]) {
+        const a = deg * DEG2RAD;
+        const tick = document.createElementNS(SVG_NS, 'line');
+        tick.setAttribute('x1', fmt(Math.cos(a) * 314));
+        tick.setAttribute('y1', fmt(Math.sin(a) * 314));
+        tick.setAttribute('x2', fmt(Math.cos(a) * 366));
+        tick.setAttribute('y2', fmt(Math.sin(a) * 366));
+        tick.setAttribute('stroke', 'rgba(255, 224, 174, 0.22)');
+        tick.setAttribute('stroke-width', '1.4');
+        spinFrag.appendChild(tick);
+      }
+      this.vinylSpin.appendChild(spinFrag);
+    }
   }
 
   /** Where a hand is. The record ends at its rim, or further out where that would be too narrow for a finger. */
@@ -193,7 +228,7 @@ export class Turntable {
       if (ev.button !== 0 || this.dragPointer !== null) return;
       const { r, angleRad, rim } = this.getPointerPolar(ev);
       this.stirRest();
-      if (this.rafId !== null && r > rim && r <= 588 && this.waterPointer === null) {
+      if (r > rim && r <= 588 && this.waterPointer === null) {
         this.waterPointer = ev.pointerId;
         this.lastPlace = -1;
         this.svg.setPointerCapture(ev.pointerId);
@@ -238,6 +273,7 @@ export class Turntable {
     if (!this.isPlaying) return;
     this.callbacks.onSplash?.(place, depth);
     this.light(place);
+    if (this.rafId === null) this.refresh();
   }
 
   /** Touched places keep glowing. Eight of them close the circle, and then it starts again. */
@@ -255,6 +291,15 @@ export class Turntable {
   /** A hand is over the picture of this feeling, or over none of them. */
   public lean(feeling: number): void {
     this.water.send(['lean', feeling]);
+    this.refresh();
+  }
+
+  /** Bring the five feeling medallions back onto the ring. */
+  public depict(): void {
+    this.releaseRecord();
+    this.asking = true;
+    this.lit.clear();
+    this.water.send(['depict']);
     this.refresh();
   }
 
@@ -305,7 +350,26 @@ export class Turntable {
   }
 
   public start(): void {
+    if (this.reducedMotion) {
+      this.refresh();
+      this.syncStillAudio();
+      return;
+    }
     if (this.isPlaying) this.run();
+  }
+
+  /** Keep the audio sync clock ticking quietly when reduced motion skips continuous canvas frames. */
+  private syncStillAudio(): void {
+    if (!this.reducedMotion) return;
+    if (this.isPlaying && this.stillTimer === null) {
+      this.stillTimer = setInterval(() => {
+        const sync = this.callbacks.sampleSync();
+        this.callbacks.onFrame?.(sync, 0);
+      }, 90);
+    } else if (!this.isPlaying && this.stillTimer !== null) {
+      clearInterval(this.stillTimer);
+      this.stillTimer = null;
+    }
   }
 
   /** Repaint after a change while no animation is running. */
@@ -314,6 +378,10 @@ export class Turntable {
   }
 
   private run(): void {
+    if (this.reducedMotion) {
+      this.refresh();
+      return;
+    }
     if (this.rafId !== null) return;
     this.lastTs = performance.now();
     const tick = (now: number) => {
@@ -341,12 +409,12 @@ export class Turntable {
     this.isPlaying = playing;
     this.restFor = 0;
     if (!playing) this.spinBoostVel = 0;
-    if (playing || !this.reducedMotion) {
-      this.run();
-    } else if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
+    if (this.reducedMotion) {
+      this.syncStillAudio();
+      this.refresh();
+      return;
     }
+    this.run();
   }
 
   public getPlaying(): boolean {
@@ -386,12 +454,11 @@ export class Turntable {
 
   private renderFrame(dt: number): void {
     const sync = this.callbacks.sampleSync();
-    if (this.lastBar - sync.barPhase > .5 && this.isPlaying && this.dragPointer === null) this.callbacks.onBar?.();
+    if (this.lastBar - sync.barPhase > .5 && this.isPlaying && this.dragPointer === null && !this.reducedMotion) this.callbacks.onBar?.();
     this.lastBar = sync.barPhase;
-    this.callbacks.onFrame?.(sync);
 
     // The platter coasts to a stop and picks up speed again. It never freezes in place.
-    const turning = this.isPlaying && !this.asking;
+    const turning = this.isPlaying && !this.asking && !this.reducedMotion;
     this.drive += ((turning ? 1 : 0) - this.drive) * (1 - Math.exp(-dt / (turning ? .3 : .7)));
     if (sync.spun !== undefined) this.turn(sync.spun * 360);
     else if (this.dragPointer === null) {
@@ -399,6 +466,7 @@ export class Turntable {
       this.turn((baseDegPerSec * this.drive + this.spinBoostVel) * dt);
     }
     const breath = this.breathe(dt, sync);
+    this.callbacks.onFrame?.(sync, this.rest > 0.02 ? breath * this.rest : 0);
     if (sync.landed) {
       this.water.send(['close']);
       if (!this.reducedMotion) this.spinBoostVel = 120;
@@ -407,7 +475,9 @@ export class Turntable {
     this.spinBoostVel *= Math.exp(-3.4 * dt);
     if (Math.abs(this.spinBoostVel) < 0.02) this.spinBoostVel = 0;
 
-    this.rim.setAttribute('transform', `rotate(${this.platterDeg.toFixed(2)})`);
+    const rot = `rotate(${this.platterDeg.toFixed(2)})`;
+    this.rim.setAttribute('transform', rot);
+    this.vinylSpin?.setAttribute('transform', rot);
 
     for (const { pulse, strength, place = 0, pitch } of sync.hits) {
       if (pulse === 'kick') this.water.send(['ring', strength]);

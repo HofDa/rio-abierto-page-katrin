@@ -25,6 +25,8 @@ export interface MusicSyncState {
   count: number;
   /** Turns that the record has just been spun by the rewind. */
   spun?: number;
+  /** Progress through a drop rise, from 0 to 1. */
+  rise?: number;
   /** Everything has just fallen into place after a long rise. */
   landed: boolean;
 }
@@ -90,6 +92,7 @@ export class SynchronizedGrooveEngine {
   private drummer?: ReturnType<typeof setInterval>;
   /** Drums already ordered, for the water to answer when they sound. */
   private ordered: { at: number; strength: number }[] = [];
+  private riseStart = 0;
   private landing?: number;
   private spin?: { start: number; travel: number; done: number };
   private spun?: number;
@@ -126,6 +129,7 @@ export class SynchronizedGrooveEngine {
     if (this.isSoundActive() && this.playing && this.needle === null) {
       this.lower(position, this.anchorTime);
       this.waiting = !this.deck.ready;
+      this.onSoundStateChange?.(this.isSoundActive(), this.soundArmed);
     }
     this.anchorPosition = position;
     this.lastPosition = position;
@@ -151,6 +155,18 @@ export class SynchronizedGrooveEngine {
     return this.soundArmed;
   }
 
+  /** Sound has been asked for, and the recording is still on its way. */
+  isLoading(): boolean {
+    return this.soundOn && this.waiting && this.playing;
+  }
+
+  /** Let a visitor in a quiet room silence the page before entering, or arm sound again. */
+  toggleArmed(): boolean {
+    this.soundArmed = !this.soundArmed;
+    this.onSoundStateChange?.(this.isSoundActive(), this.soundArmed);
+    return this.soundArmed;
+  }
+
   unlockIfArmed(): boolean {
     if (!this.soundArmed) return false;
     return this.toggleSound();
@@ -172,6 +188,7 @@ export class SynchronizedGrooveEngine {
         this.deck.connect(this.ctx, this.ensemble.recordInput);
         this.mixer = this.ensemble.mixer;
         this.mixer.setFilter(this.filter);
+        this.mixer.setBeat(this.tools.has('beat'));
         this.mixer.setEcho(this.tools.has('echo'));
         this.mixer.setPace(this.pace);
         this.ctx.onstatechange = () => this.updateClock();
@@ -204,7 +221,11 @@ export class SynchronizedGrooveEngine {
   private arrive() {
     if (!this.isSoundActive() || !this.playing || this.needle !== null) return;
     // Somebody has been listening to silence so far.
-    if (this.waiting) return this.begin();
+    if (this.waiting) {
+      this.begin();
+      this.onSoundStateChange?.(this.isSoundActive(), this.soundArmed);
+      return;
+    }
     const at = Math.max(this.now() + .05, this.anchorTime);
     this.lower(this.positionAt(at), at);
   }
@@ -353,6 +374,13 @@ export class SynchronizedGrooveEngine {
     this.onMix?.();
   }
 
+  /** Put away every mixer tool and open the filter again. */
+  resetMix() {
+    this.setFilter(0);
+    for (const tool of ['beat', 'loop', 'echo'] as const) this.setTool(tool, false);
+    if (this.landing !== undefined) this.hush();
+  }
+
   /** Use a tool on the hidden side, or put it away. Rewind and drop end by themselves. */
   setTool(tool: Tool, on: boolean) {
     if (on === this.tools.has(tool)) return;
@@ -374,6 +402,7 @@ export class SynchronizedGrooveEngine {
     }
     this.mark(tool, on);
     if (tool === 'beat') {
+      this.mixer?.setBeat(on);
       this.step = undefined;
       clearInterval(this.drummer);
       if (on) this.drummer = setInterval(() => this.drum(), 50);
@@ -428,6 +457,7 @@ export class SynchronizedGrooveEngine {
       this.ordered.push({ at: this.timeOf(step / 4), strength: .2 + .4 * way });
     }
     this.step = beat * 4;
+    this.riseStart = now;
     this.landing = at;
   }
 
@@ -588,6 +618,9 @@ export class SynchronizedGrooveEngine {
       return at > now;
     });
     const landed = this.landing !== undefined && now >= this.landing;
+    const rise = !landed && this.landing !== undefined
+      ? Math.min(1, Math.max(0, (now - this.riseStart) / Math.max(.001, this.landing - this.riseStart)))
+      : undefined;
     if (landed) {
       this.landing = undefined;
       this.mixer?.landed();
@@ -609,6 +642,7 @@ export class SynchronizedGrooveEngine {
       bpm: this.getCurrentBpm(),
       count: Math.max(0, Math.floor(this.cut.heard(trackBeat))) % this.cut.score.meter,
       spun: this.spun,
+      rise,
       landed,
     };
   }

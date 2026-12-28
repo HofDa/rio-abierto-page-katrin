@@ -23,6 +23,7 @@ const PADS: Pad[] = [
 export interface SideBCallbacks {
   onTool: (tool: Tool, on: boolean) => void;
   onFilter: (turn: number) => void;
+  onReset: () => void;
   onBack: () => void;
 }
 
@@ -58,8 +59,11 @@ export class SideB {
   private backName?: SVGTextPathElement;
   private knob = shape('g', { class: 'knob', role: 'slider', tabindex: 0, 'aria-valuemin': -100, 'aria-valuemax': 100 });
   private knobFace = shape('g', { class: 'knob-face' });
+  private knobState = shape('text', { class: 'knob-state', y: 15.5, 'text-anchor': 'middle' });
   private swing = shape('path', { class: 'knob-swing' });
+  private riseArc = shape('path', { class: 'drop-rise' });
   private counts = shape('g', { class: 'counts' });
+  private resetBtn = document.createElement('button');
   private filter = 0;
   private active = new Set<Tool>();
 
@@ -67,7 +71,10 @@ export class SideB {
     this.callbacks = callbacks;
     for (const pad of PADS) this.buildPad(pad);
     this.buildKnob();
-    host.append(this.svg);
+    this.resetBtn.type = 'button';
+    this.resetBtn.className = 'mix-reset';
+    this.resetBtn.addEventListener('click', () => this.callbacks.onReset());
+    host.append(this.svg, this.resetBtn);
   }
 
   private buildPad({ tool, name, turn, ink, icon }: Pad) {
@@ -98,6 +105,11 @@ export class SideB {
     pad.setAttribute('aria-label', name);
     pad.setAttribute('aria-pressed', 'false');
     const once = tool === 'rewind' || tool === 'drop';
+    if (!once) {
+      const [cx, cy] = at(86, turn + 19).split(' ');
+      pad.append(shape('circle', { class: 'pad-led', cx, cy, r: 2.3 }));
+    }
+    if (tool === 'drop') pad.append(this.riseArc);
     this.press(pad, () => {
       const was = this.active.has(tool);
       this.callbacks.onTool(tool, once || !was);
@@ -147,37 +159,35 @@ export class SideB {
       shape('circle', { r: 36, class: 'knob-rim' }), grip, shape('circle', { r: 30, class: 'knob-top' }),
       shape('path', { class: 'knob-mark', d: 'M0-33V-22' }),
     );
-    const name = shape('text', { class: 'knob-name', y: 4.6, 'text-anchor': 'middle' });
+    const name = shape('text', { class: 'knob-name', y: 1.5, 'text-anchor': 'middle' });
     name.textContent = 'Filter';
+    const [lowX, lowY] = at(TRACK_RADIUS, -90 - SWEEP).split(' ');
+    const [highX, highY] = at(TRACK_RADIUS, -90 + SWEEP).split(' ');
     this.knob.append(
       shape('circle', { r: 47, fill: 'transparent' }),
       shape('path', { class: 'knob-track', d: arc(TRACK_RADIUS, -90 - SWEEP, -90 + SWEEP) }),
-      this.swing, shape('circle', { class: 'knob-middle', cy: -TRACK_RADIUS, r: 2 }), this.knobFace, name,
+      this.swing,
+      shape('circle', { class: 'knob-end', cx: lowX, cy: lowY, r: 2 }),
+      shape('circle', { class: 'knob-end', cx: highX, cy: highY, r: 2 }),
+      shape('circle', { class: 'knob-middle', cy: -TRACK_RADIUS, r: 2.2 }),
+      this.knobFace, name, this.knobState,
     );
     this.knob.setAttribute('aria-label', 'Filter');
     this.svg.append(this.knob, this.counts);
 
-    let hand: { id: number; angle: number; turn: number } | undefined;
-    const reach = (ev: PointerEvent) => {
-      const box = this.svg.getBoundingClientRect();
-      const x = ev.clientX - box.x - box.width / 2, y = ev.clientY - box.y - box.height / 2;
-      return { angle: Math.atan2(y, x) * 180 / Math.PI, near: Math.hypot(x, y) < box.width * .04 };
-    };
+    // Drag up or right for highs, down or left for lows, with a smooth pull across the centre.
+    let hand: { id: number; x: number; y: number; start: number } | undefined;
     this.knob.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || hand) return;
-      hand = { id: ev.pointerId, angle: reach(ev).angle, turn: this.filter * SWEEP };
+      hand = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, start: this.filter };
       this.knob.setPointerCapture(ev.pointerId);
       this.knob.classList.add('is-down');
     });
     this.knob.addEventListener('pointermove', (ev) => {
       if (ev.pointerId !== hand?.id) return;
-      const { angle, near } = reach(ev);
-      const step = (angle - hand.angle + 540) % 360 - 180;
-      hand.angle = angle;
-      // Close to the middle the smallest movement would be half a turn.
-      if (near) return;
-      hand.turn = Math.max(-SWEEP - 20, Math.min(SWEEP + 20, hand.turn + step));
-      this.turnTo(hand.turn / SWEEP);
+      const throwPx = Math.max(96, Math.min(150, this.svg.getBoundingClientRect().width * .45));
+      const delta = ((ev.clientX - hand.x) - (ev.clientY - hand.y)) / throwPx;
+      this.turnTo(hand.start + delta);
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
       this.knob.addEventListener(type, (ev) => {
@@ -206,9 +216,10 @@ export class SideB {
   }
 
   /** The names of what is not the same in every language. */
-  translate(back: string, low: string, high: string, open: string) {
+  translate(back: string, low: string, high: string, open: string, reset: string) {
     this.backName!.textContent = back;
     this.back!.setAttribute('aria-label', back);
+    this.resetBtn.textContent = reset;
     this.words = { low, high, open };
     this.describe();
   }
@@ -219,6 +230,8 @@ export class SideB {
     const { low, high, open } = this.words, percent = Math.round(this.filter * 100);
     this.knob.setAttribute('aria-valuenow', String(percent));
     this.knob.setAttribute('aria-valuetext', percent ? `${percent < 0 ? low : high} ${Math.abs(percent)} %` : open);
+    this.knobState.textContent = percent ? (percent < 0 ? low : high) : open;
+    this.knobState.classList.toggle('is-turned', percent !== 0);
   }
 
   /** Show which tools are in use, and where the filter stands. */
@@ -235,8 +248,8 @@ export class SideB {
     this.describe();
   }
 
-  /** Small lamps under the filter count the beats of the bar. */
-  count({ count }: MusicSyncState, meter: number) {
+  /** Small lamps under the filter count the beats of the bar, and the Drop pad fills while it rises. */
+  count({ count, rise }: MusicSyncState, meter: number) {
     if (this.counts.childElementCount !== meter) {
       this.counts.replaceChildren(...Array.from({ length: meter }, (_, i) => {
         const [cx, cy] = at(TRACK_RADIUS, 90 - (i - (meter - 1) / 2) * 13).split(' ');
@@ -246,5 +259,11 @@ export class SideB {
     [...this.counts.children].forEach((lamp, i) => {
       if (lamp.classList.contains('is-lit') !== (i === count)) lamp.classList.toggle('is-lit', i === count);
     });
+    if (rise !== undefined && rise > 0) {
+      const span = 53 * rise;
+      this.riseArc.setAttribute('d', arc(94, 330 - span / 2, 330 + span / 2));
+    } else if (this.riseArc.hasAttribute('d')) {
+      this.riseArc.removeAttribute('d');
+    }
   }
 }
