@@ -61,3 +61,46 @@ test('the silent clock preserves gestures across RPM, pause and song changes', t
   near(later.trackBeat - start.trackBeat, 82 * 1.24);
   near(later.barPhase, (later.trackBeat / 3) % 1);
 });
+
+test('scratching moves the needle both ways and resumes where it was released', t => {
+  let ms = 0;
+  let tick;
+  t.mock.method(performance, 'now', () => ms);
+  globalThis.window = { setInterval(fn) { tick = fn; } };
+  t.after(() => { delete globalThis.window; });
+  const engine = new SynchronizedGrooveEngine();
+  const advance = elapsed => {
+    ms += elapsed;
+    tick();
+    return engine.sampleSync();
+  };
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + ' should equal ' + b);
+  // One turn at 33 1/3 RPM lasts 1.8 seconds, whichever speed is selected.
+  const turn = 1.8 * SONGS.home.bpm / 60;
+
+  const grabbed = advance(6000);
+  engine.beginScratch();
+  near(advance(2000).trackBeat, grabbed.trackBeat);
+  engine.scratchBy(.5, .1);
+  const forward = advance(16);
+  near(forward.trackBeat, grabbed.trackBeat + turn / 2);
+  engine.scratchBy(-1, .1);
+  const back = advance(16);
+  near(back.trackBeat, grabbed.trackBeat - turn / 2);
+  // Ripples age with the total distance travelled, never backwards.
+  near(back.beatFloat, forward.beatFloat + turn);
+
+  engine.setSpeed(45);
+  near(advance(500).trackBeat, back.trackBeat);
+  engine.endScratch();
+  near(advance(1035).trackBeat, back.trackBeat + SONGS.home.bpm * 1.24 / 60);
+
+  // Pulling back past the opening continues from the end of the 16-bar form.
+  engine.setTrack('about');
+  engine.beginScratch();
+  engine.scratchBy(-.25, .1);
+  near(advance(16).trackBeat, 48 - .45 * SONGS.about.bpm / 60);
+  // Changing the record or stopping the motor lets go of it.
+  engine.setTrack('contact');
+  assert.ok(advance(1000).trackBeat > 1);
+});

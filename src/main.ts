@@ -83,6 +83,9 @@ class RioAbiertoTurntableApp {
       sampleSync: () => this.groove.sampleSync(),
       onPulse: (sync) => this.updateVuMeter(sync),
       onSplash: (pair) => this.groove.playRipple(pair),
+      onGrab: () => this.groove.beginScratch(),
+      onScratch: (turns, elapsed) => this.groove.scratchBy(turns, elapsed),
+      onRelease: () => this.groove.endScratch(),
     });
 
     this.groove.setPlaying(this.engine.getPlaying());
@@ -99,6 +102,10 @@ class RioAbiertoTurntableApp {
     this.applyTrack(this.activeTrack, { animate: false, playAudio: false });
 
     this.engine.start();
+
+    // The page itself comes first. The record is then ready before anyone grabs it.
+    if (document.readyState === 'complete') this.groove.preload();
+    else window.addEventListener('load', () => this.groove.preload(), { once: true });
   }
 
   private getTrackMeta(id: TrackId): TrackMeta {

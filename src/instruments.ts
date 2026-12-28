@@ -14,6 +14,7 @@ type Color = keyof typeof PARTIALS;
 export class Ensemble {
   private ctx: BaseAudioContext;
   private room: ConvolverNode;
+  private live: GainNode;
   private mix: DynamicsCompressorNode;
   private output: GainNode;
   private dry: GainNode;
@@ -51,10 +52,12 @@ export class Ensemble {
     this.mix.release.value = .19;
     this.output = ctx.createGain();
     this.output.gain.value = 0;
-    this.room.connect(this.mix);
+    this.live = ctx.createGain();
+    this.live.connect(this.mix);
+    this.room.connect(this.live);
     this.mix.connect(this.output).connect(ctx.destination);
     this.dry = ctx.createGain();
-    this.dry.connect(this.mix);
+    this.dry.connect(this.live);
     this.send = ctx.createGain();
     this.send.connect(this.room);
   }
@@ -64,6 +67,15 @@ export class Ensemble {
     this.output.gain.setTargetAtTime(enabled ? .76 : 0, this.ctx.currentTime, .012);
   }
 
+  get scratchInput(): AudioNode {
+    return this.mix;
+  }
+
+  holdRecord(held: boolean) {
+    this.live.gain.setTargetAtTime(held ? 0 : 1, this.ctx.currentTime, .008);
+    if (held) this.fadeVoices();
+  }
+
   /** Fade out both playing and pre-scheduled voices on transport changes. */
   fadeVoices() {
     for (const bus of [this.dry, this.send]) {
@@ -71,7 +83,7 @@ export class Ensemble {
       bus.gain.linearRampToValueAtTime(0, this.ctx.currentTime + .033);
     }
     this.dry = this.ctx.createGain();
-    this.dry.connect(this.mix);
+    this.dry.connect(this.live);
     this.send = this.ctx.createGain();
     this.send.connect(this.room);
   }

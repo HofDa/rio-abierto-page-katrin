@@ -130,7 +130,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     writeEmail: 'E-Mail schreiben',
     languagesSpoken: 'DE · IT · EN',
     channelPrefix: 'CH',
-    hintKeys: 'Tasten 1–5 · Leertaste',
+    hintKeys: 'Platte scratchen · Tasten 1–5 · Leertaste',
   },
   it: {
     htmlTitle: 'Katrin Unterhofer — Istruttrice Certificata Rio Abierto',
@@ -149,7 +149,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     writeEmail: 'Scrivi e-mail',
     languagesSpoken: 'DE · IT · EN',
     channelPrefix: 'CH',
-    hintKeys: 'Tasti 1–5 · Spazio',
+    hintKeys: 'Scratcha il disco · Tasti 1–5 · Spazio',
   },
   en: {
     htmlTitle: 'Katrin Unterhofer — Certified Rio Abierto Trainer',
@@ -168,7 +168,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     writeEmail: 'Send Email',
     languagesSpoken: 'DE · IT · EN',
     channelPrefix: 'CH',
-    hintKeys: 'Keys 1–5 · Space',
+    hintKeys: 'Scratch the record · Keys 1–5 · Space',
   },
 };
 

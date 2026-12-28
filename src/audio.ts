@@ -1,6 +1,7 @@
 import type { TrackId } from './data/content';
 import { Ensemble } from './instruments.ts';
 import { arrangeBar, chordAt, SONGS, type Note } from './music.ts';
+import { ScratchPlayer, SECONDS_PER_TURN } from './scratch.ts';
 
 export interface MusicSyncState {
   /** Continuous across song changes, so gestures already in progress finish naturally. */
@@ -27,6 +28,8 @@ interface Cue {
 export class SynchronizedGrooveEngine {
   private ctx?: AudioContext;
   private ensemble?: Ensemble;
+  private scratch = new ScratchPlayer();
+  private needleSeconds: number | null = null;
   private track: TrackId = 'home';
   private playing = true;
   private speedMode: 33 | 45 = 33;
@@ -66,7 +69,7 @@ export class SynchronizedGrooveEngine {
   }
 
   private beatAt(time: number): number {
-    if (!this.playing) return this.anchorBeat;
+    if (!this.playing || this.needleSeconds !== null) return this.anchorBeat;
     return this.anchorBeat + Math.max(0, time - this.anchorTime) / this.secondsPerBeat;
   }
 
@@ -105,16 +108,28 @@ export class SynchronizedGrooveEngine {
         }
         this.ctx = new AudioCtx();
         this.ensemble = new Ensemble(this.ctx);
+        this.scratch.connect(this.ctx, this.ensemble.scratchInput);
         this.ctx.onstatechange = () => this.updateClock();
       }
       if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => this.updateClock());
       if (this.audioClock) this.cueFrom(this.beatAt(this.now()));
     } else {
+      this.scratch.stop();
       this.ensemble?.fadeVoices();
     }
-    this.ensemble?.setAudible(this.soundOn && this.playing);
+    this.syncOutput();
     this.updateClock();
     return this.soundOn;
+  }
+
+  /** Fetch the current record ahead of the first gesture. */
+  preload() {
+    void this.scratch.load(this.track);
+  }
+
+  /** A paused record is silent until somebody turns it by hand. */
+  private syncOutput() {
+    this.ensemble?.setAudible(this.soundOn && (this.playing || this.needleSeconds !== null));
   }
 
   private updateClock() {
@@ -126,8 +141,10 @@ export class SynchronizedGrooveEngine {
       if (running && this.firstDownbeat) {
         // Wait for the audio device before scheduling the very first chord.
         this.firstDownbeat = false;
-        this.previousBeats += beat;
-        this.cueFrom(0);
+        if (this.needleSeconds === null) {
+          this.previousBeats += beat;
+          this.cueFrom(0);
+        }
       } else {
         this.ensemble?.fadeVoices();
         this.cueFrom(beat);
@@ -138,8 +155,10 @@ export class SynchronizedGrooveEngine {
 
   setTrack(next: TrackId) {
     if (next === this.track) return;
+    this.endScratch();
     this.previousBeats += this.beatAt(this.now());
     this.track = next;
+    this.preload();
     this.bar = -1;
     this.ensemble?.fadeVoices();
     this.cueFrom(0);
@@ -148,10 +167,11 @@ export class SynchronizedGrooveEngine {
 
   setPlaying(playing: boolean) {
     if (playing === this.playing) return;
+    this.endScratch();
     const beat = this.beatAt(this.now());
     this.playing = playing;
     if (!playing) this.ensemble?.fadeVoices();
-    this.ensemble?.setAudible(this.soundOn && playing);
+    this.syncOutput();
     this.cueFrom(beat);
   }
 
@@ -169,8 +189,41 @@ export class SynchronizedGrooveEngine {
     return Math.round(60 / this.secondsPerBeat);
   }
 
+  beginScratch() {
+    if (this.needleSeconds !== null) return;
+    this.anchorBeat = this.beatAt(this.now());
+    this.needleSeconds = this.anchorBeat * 60 / SONGS[this.track].bpm;
+    this.ensemble?.holdRecord(true);
+    this.syncOutput();
+    this.cues.length = 0;
+  }
+
+  scratchBy(turns: number, elapsed: number) {
+    if (this.needleSeconds === null) return;
+    const song = SONGS[this.track];
+    const travel = turns * SECONDS_PER_TURN;
+    this.needleSeconds += travel;
+    const delta = travel * song.bpm / 60;
+    let beat = this.anchorBeat + delta;
+    if (beat < 0) beat += 16 * song.beats;
+    // Choreography follows the needle, but water ripples must always age forward.
+    this.previousBeats += this.anchorBeat + Math.abs(delta) - beat;
+    this.anchorBeat = beat;
+    this.accent = Math.max(this.accent, Math.min(1, Math.abs(travel) * 25));
+    if (this.soundOn) this.scratch.move(this.needleSeconds, travel, elapsed);
+  }
+
+  endScratch() {
+    if (this.needleSeconds === null) return;
+    this.needleSeconds = null;
+    this.scratch.stop();
+    this.ensemble?.holdRecord(false);
+    this.syncOutput();
+    this.cueFrom(this.anchorBeat);
+  }
+
   private scheduleAhead() {
-    if (!this.playing) return;
+    if (!this.playing || this.needleSeconds !== null) return;
     const now = this.now();
     const { beats } = SONGS[this.track];
     const start = Math.max(this.scheduledThrough, this.beatAt(now - .025));

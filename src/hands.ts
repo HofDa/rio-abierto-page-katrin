@@ -16,6 +16,9 @@ export interface TurntableCallbacks {
   sampleSync: () => MusicSyncState;
   onPulse?: (sync: MusicSyncState) => void;
   onSplash?: (pair: number) => void;
+  onGrab: () => void;
+  onScratch: (turns: number, elapsed: number) => void;
+  onRelease: () => void;
 }
 
 export class TurntableHandsEngine {
@@ -45,7 +48,8 @@ export class TurntableHandsEngine {
   private greetings: number[] = [];
   private pointerActive = false;
   private pointerAngleRad = 0;
-  private isDragging = false;
+  private dragPointer: number | null = null;
+  private dragTime = 0;
   private dragLastAngleRad = 0;
   private dragVelocityDeg = 0;
 
@@ -185,19 +189,25 @@ export class TurntableHandsEngine {
       this.pointerAngleRad = angleRad;
       this.pointerActive = r > 360 && r < 625;
 
-      if (this.isDragging) {
+      if (ev.pointerId === this.dragPointer) {
+        const elapsed = Math.max(.001, (ev.timeStamp - this.dragTime) / 1000);
+        this.dragTime = ev.timeStamp;
         let delta = angleRad - this.dragLastAngleRad;
         if (delta > Math.PI) delta -= Math.PI * 2;
         if (delta < -Math.PI) delta += Math.PI * 2;
+        // A stroke passing through the spindle has no meaningful angle.
+        if (r < 90) delta = 0;
         const deltaDeg = delta / DEG2RAD;
         this.platterDeg = (this.platterDeg + deltaDeg) % 360;
         if (!this.isPlaying) this.platterGroup.setAttribute('transform', `rotate(${this.platterDeg})`);
-        this.dragVelocityDeg = Math.max(-140, Math.min(140, deltaDeg * 40));
+        this.dragVelocityDeg = Math.max(-140, Math.min(140, deltaDeg / elapsed));
         this.dragLastAngleRad = angleRad;
+        this.callbacks.onScratch(delta / (2 * Math.PI), elapsed);
       }
     });
 
     this.svg.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0 || this.dragPointer !== null) return;
       const { r, angleRad } = this.getPointerPolar(ev);
       if (this.isPlaying && r > 394 && r <= 588) {
         this.ring.splash(Math.cos(angleRad) * r, Math.sin(angleRad) * r);
@@ -207,29 +217,38 @@ export class TurntableHandsEngine {
       }
       // Direct turntable vinyl platter scrub inside the turntable rim (R = 258..392)
       if (r >= 258 && r <= 394) {
-        this.isDragging = true;
+        this.dragPointer = ev.pointerId;
+        this.dragTime = ev.timeStamp;
         this.dragLastAngleRad = angleRad;
         this.dragVelocityDeg = 0;
         this.svg.setPointerCapture(ev.pointerId);
         this.svg.classList.add('is-scrubbing');
+        this.callbacks.onGrab();
       }
     });
 
     const endDrag = (ev: PointerEvent) => {
-      if (!this.isDragging) return;
-      this.isDragging = false;
-      this.spinBoostVel = this.isPlaying ? this.dragVelocityDeg * 0.55 : 0;
-      this.svg.classList.remove('is-scrubbing');
-      if (this.svg.hasPointerCapture(ev.pointerId)) {
-        this.svg.releasePointerCapture(ev.pointerId);
-      }
+      if (this.dragPointer === ev.pointerId) this.releaseRecord();
     };
 
     this.svg.addEventListener('pointerup', endDrag);
     this.svg.addEventListener('pointercancel', endDrag);
+    this.svg.addEventListener('lostpointercapture', endDrag);
+    window.addEventListener('blur', () => this.releaseRecord());
     this.svg.addEventListener('pointerleave', () => {
       this.pointerActive = false;
     });
+  }
+
+  private releaseRecord() {
+    const pointer = this.dragPointer;
+    if (pointer === null) return;
+    this.dragPointer = null;
+    this.spinBoostVel = this.isPlaying && performance.now() - this.dragTime < 85
+      ? this.dragVelocityDeg * .55 : 0;
+    this.svg.classList.remove('is-scrubbing');
+    if (this.svg.hasPointerCapture(pointer)) this.svg.releasePointerCapture(pointer);
+    this.callbacks.onRelease();
   }
 
   public start(): void {
@@ -245,6 +264,7 @@ export class TurntableHandsEngine {
   }
 
   public setChoreography(next: ChoreographyId, withCueImpulse = true): void {
+    this.releaseRecord();
     if (next !== this.currentChoreo) {
       this.currentChoreo = next;
       this.transition = 0;
@@ -259,6 +279,7 @@ export class TurntableHandsEngine {
   }
 
   public setPlaying(playing: boolean): void {
+    this.releaseRecord();
     this.isPlaying = playing;
     if (playing) {
       this.start();
@@ -287,7 +308,7 @@ export class TurntableHandsEngine {
   private renderFrame(dt: number): void {
     const sync = this.callbacks.sampleSync();
 
-    if (this.isPlaying && !this.isDragging) {
+    if (this.isPlaying && this.dragPointer === null) {
       const baseDegPerSec = (sync.bpm / 88) * 11.5;
       this.platterDeg = (this.platterDeg + (baseDegPerSec + this.spinBoostVel) * dt) % 360;
     }
