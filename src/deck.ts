@@ -20,6 +20,7 @@ interface Sides {
 interface Download {
   opening: Promise<Sides>;
   whole: Promise<ArrayBuffer>;
+  overlay?: Promise<ArrayBuffer | undefined>;
 }
 
 interface Sound {
@@ -78,6 +79,11 @@ export class Deck {
   private fetch(track: TrackId): Download {
     const known = this.files.get(track);
     if (known) return known;
+    const overlay = track === 'about'
+      ? fetch(new URL('../assets/records/katrin-humming.mp3', import.meta.url))
+        .then(response => response.ok ? response.arrayBuffer() : undefined)
+        .catch(() => undefined)
+      : undefined;
     let open!: (sides: Promise<Sides>) => void;
     const opening = new Promise<Sides>(resolve => { open = resolve; });
     const read = async () => {
@@ -94,7 +100,7 @@ export class Deck {
         }
         if (!opened && (done || size >= OPENING)) {
           opened = true;
-          open(new Blob(parts).slice(0, OPENING).arrayBuffer().then(data => this.decode(data)));
+          open(new Blob(parts).slice(0, OPENING).arrayBuffer().then(data => this.decode(data, overlay)));
         }
         if (done) return new Blob(parts).arrayBuffer();
       }
@@ -106,15 +112,28 @@ export class Deck {
       open(Promise.reject(error));
     });
     opening.catch(() => undefined);
-    const file = { opening, whole };
+    const file = { opening, whole, overlay };
     this.files.set(track, file);
     return file;
   }
 
   /** Decoding offline needs no user gesture, so even the first grab can be heard. */
-  private async decode(data: ArrayBuffer): Promise<Sides> {
+  private async decode(data: ArrayBuffer, overlay?: Download['overlay']): Promise<Sides> {
     const decoder = new OfflineAudioContext(2, 1, this.ctx?.sampleRate ?? 48000);
     const forward = await decoder.decodeAudioData(data);
+    // Mix the humming into the opening groove so it follows the needle, including when scratched.
+    const clip = await overlay;
+    if (clip) {
+      const humming = await decoder.decodeAudioData(clip.slice(0)).catch(() => undefined);
+      if (humming) {
+        const voice = humming.getChannelData(0);
+        const length = Math.min(voice.length, forward.length);
+        for (let channel = 0; channel < forward.numberOfChannels; channel++) {
+          const samples = forward.getChannelData(channel);
+          for (let i = 0; i < length; i++) samples[i] += voice[i];
+        }
+      }
+    }
     // Negative playbackRate is not portable across audio implementations.
     const step = Math.max(1, Math.floor(forward.sampleRate / REVERSE_RATE));
     const reverse = decoder.createBuffer(1, Math.floor(forward.length / step), forward.sampleRate / step);
@@ -134,7 +153,7 @@ export class Deck {
   async load(track: TrackId, heard: () => void): Promise<boolean> {
     const change = ++this.changes;
     this.record = undefined;
-    const { opening, whole } = this.fetch(track);
+    const { opening, whole, overlay } = this.fetch(track);
     const put = (record?: Sides) => {
       if (change !== this.changes) return false;
       if (record) {
@@ -147,7 +166,7 @@ export class Deck {
       if (!put(await opening.catch(() => undefined))) return false;
       const data = await whole;
       // Decoding takes the data away, so keep the original for the next visit.
-      return change === this.changes && put(await this.decode(data.slice(0)));
+      return change === this.changes && put(await this.decode(data.slice(0), overlay));
     } catch {
       // Without a connection the river keeps flowing in silence.
       return false;
