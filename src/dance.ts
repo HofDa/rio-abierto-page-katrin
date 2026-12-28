@@ -117,7 +117,7 @@ function sample({ gestures, length }: Score, time: number): Pose {
 
 export function dance(id: ChoreographyId, pair: number, side: number, sync: MusicSyncState): Pose {
   const score = SCORES[id];
-  const b = sync.beatFloat;
+  const b = sync.trackBeat;
   const phase = TAU * pair / 8;
   // Trade the lead every other phrase. Partners come together periodically,
   // then separate into a call and response, without changing stations.

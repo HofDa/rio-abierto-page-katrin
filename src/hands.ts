@@ -15,6 +15,7 @@ function fmt(n: number): string {
 export interface TurntableCallbacks {
   sampleSync: () => MusicSyncState;
   onPulse?: (sync: MusicSyncState) => void;
+  onSplash?: (pair: number) => void;
 }
 
 export class TurntableHandsEngine {
@@ -200,8 +201,9 @@ export class TurntableHandsEngine {
       const { r, angleRad } = this.getPointerPolar(ev);
       if (this.isPlaying && r > 394 && r <= 588) {
         this.ring.splash(Math.cos(angleRad) * r, Math.sin(angleRad) * r);
-        const pair = Math.round(angleRad * PAIR_COUNT / (2 * Math.PI));
-        this.greetings[(pair + PAIR_COUNT) % PAIR_COUNT] = this.beat;
+        const pair = (Math.round(angleRad * PAIR_COUNT / (2 * Math.PI)) + PAIR_COUNT) % PAIR_COUNT;
+        this.greetings[pair] = this.beat;
+        this.callbacks.onSplash?.(pair);
       }
       // Direct turntable vinyl platter scrub inside the turntable rim (R = 258..392)
       if (r >= 258 && r <= 394) {

@@ -82,6 +82,7 @@ class RioAbiertoTurntableApp {
     this.engine = new TurntableHandsEngine(svg, {
       sampleSync: () => this.groove.sampleSync(),
       onPulse: (sync) => this.updateVuMeter(sync),
+      onSplash: (pair) => this.groove.playRipple(pair),
     });
 
     this.groove.setPlaying(this.engine.getPlaying());
@@ -152,9 +153,10 @@ class RioAbiertoTurntableApp {
   /** Smoothly unlocks synchronized Web Audio on the visitor's first tap/click anywhere on the deck */
   private bindFirstGestureAudioUnlock(): void {
     const unlock = (ev: Event) => {
-      // Let explicit Sound button click handle its own toggle directly
+      // The sound button and its shortcut handle their own first gesture.
       const target = ev.target as HTMLElement | null;
       if (target && target.closest('#sound-toggle-btn')) return;
+      if (ev instanceof KeyboardEvent && ev.key.toLowerCase() === 'm') return;
       if (this.groove.unlockIfArmed()) {
         this.syncSoundUI(true, false);
       }
