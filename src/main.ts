@@ -1,5 +1,5 @@
 import './styles.css';
-import { MixerAudio } from './audio';
+import { SynchronizedGrooveEngine, type MusicSyncState } from './audio';
 import {
   CONTACT_INFO,
   CONTENT,
@@ -37,7 +37,7 @@ class RioAbiertoTurntableApp {
   private lang: Lang = detectInitialLang();
   private activeTrack: TrackId = 'home';
 
-  private audio = new MixerAudio();
+  private groove: SynchronizedGrooveEngine;
   private engine: TurntableHandsEngine;
 
   // Key DOM refs
@@ -61,6 +61,7 @@ class RioAbiertoTurntableApp {
   private rpmBtn = document.getElementById('rpm-toggle-btn') as HTMLButtonElement;
   private rpmLabelEl = document.getElementById('rpm-label') as HTMLElement;
   private soundBtn = document.getElementById('sound-toggle-btn') as HTMLButtonElement;
+  private soundLabelEl = document.getElementById('sound-label') as HTMLElement | null;
   private brandBtn = document.getElementById('brand-home-btn') as HTMLButtonElement;
 
   private langButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.lang-btn'));
@@ -74,17 +75,26 @@ class RioAbiertoTurntableApp {
   constructor() {
     const svg = document.getElementById('turntable-svg') as unknown as SVGSVGElement;
 
-    this.engine = new TurntableHandsEngine(svg, {
-      onPulse: (energy) => this.updateVuMeter(energy),
+    this.groove = new SynchronizedGrooveEngine((active, armed) => {
+      this.syncSoundUI(active, armed);
     });
+
+    this.engine = new TurntableHandsEngine(svg, {
+      sampleSync: () => this.groove.sampleSync(),
+      onPulse: (sync) => this.updateVuMeter(sync),
+    });
+
+    this.groove.setPlaying(this.engine.getPlaying());
 
     this.buildMixerChannels();
     this.buildDiscDots();
     this.bindControls();
+    this.bindFirstGestureAudioUnlock();
     this.bindKeyboard();
 
     this.syncLanguageUI();
     this.syncPlayUI();
+    this.syncSoundUI(this.groove.isSoundActive(), this.groove.isSoundArmed());
     this.applyTrack(this.activeTrack, { animate: false, playAudio: false });
 
     this.engine.start();
@@ -114,6 +124,7 @@ class RioAbiertoTurntableApp {
       btn.append(led, row);
 
       btn.addEventListener('click', () => {
+        this.groove.unlockIfArmed();
         this.selectTrack(track.id);
       });
 
@@ -130,6 +141,7 @@ class RioAbiertoTurntableApp {
       dot.dataset.track = track.id;
       dot.setAttribute('aria-label', CONTENT[this.lang][track.id].navLabel);
       dot.addEventListener('click', () => {
+        this.groove.unlockIfArmed();
         this.selectTrack(track.id);
       });
       this.discDotsEl.appendChild(dot);
@@ -137,8 +149,25 @@ class RioAbiertoTurntableApp {
     });
   }
 
+  /** Smoothly unlocks synchronized Web Audio on the visitor's first tap/click anywhere on the deck */
+  private bindFirstGestureAudioUnlock(): void {
+    const unlock = (ev: Event) => {
+      // Let explicit Sound button click handle its own toggle directly
+      const target = ev.target as HTMLElement | null;
+      if (target && target.closest('#sound-toggle-btn')) return;
+      if (this.groove.unlockIfArmed()) {
+        this.syncSoundUI(true, false);
+      }
+      window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+    };
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+  }
+
   private bindControls(): void {
     this.brandBtn.addEventListener('click', () => {
+      this.groove.unlockIfArmed();
       this.selectTrack('home');
     });
 
@@ -147,7 +176,8 @@ class RioAbiertoTurntableApp {
         const nextLang = btn.dataset.lang as Lang | undefined;
         if (!nextLang || nextLang === this.lang) return;
         this.lang = nextLang;
-        this.audio.playDetentClick(1.18);
+        this.groove.unlockIfArmed();
+        this.groove.playDetentClick(1.18);
         this.syncLanguageUI();
         this.renderCenterContent(this.activeTrack);
         this.updateReadouts();
@@ -157,26 +187,26 @@ class RioAbiertoTurntableApp {
     this.playBtn.addEventListener('click', () => {
       const nextPlaying = !this.engine.getPlaying();
       this.engine.setPlaying(nextPlaying);
-      this.audio.playDetentClick(nextPlaying ? 1.05 : 0.82);
+      this.groove.setPlaying(nextPlaying);
+      if (nextPlaying) this.groove.unlockIfArmed();
+      this.groove.playDetentClick(nextPlaying ? 1.05 : 0.82);
       this.syncPlayUI();
     });
 
     this.rpmBtn.addEventListener('click', () => {
       const nextRpm: 33 | 45 = this.engine.getSpeed() === 33 ? 45 : 33;
       this.engine.setSpeed(nextRpm);
-      this.audio.playDetentClick(nextRpm === 45 ? 1.25 : 0.9);
+      this.groove.setSpeed(nextRpm);
+      this.groove.unlockIfArmed();
+      this.groove.playDetentClick(nextRpm === 45 ? 1.25 : 0.9);
       this.rpmLabelEl.textContent = String(nextRpm);
       this.rpmBtn.classList.toggle('is-fast', nextRpm === 45);
       this.updateReadouts();
     });
 
     this.soundBtn.addEventListener('click', () => {
-      const enabled = this.audio.toggle();
-      this.soundBtn.classList.toggle('is-active', enabled);
-      this.soundBtn.setAttribute('aria-pressed', String(enabled));
-      if (enabled) {
-        this.audio.playTrackCue(this.activeTrack);
-      }
+      const enabled = this.groove.toggleSound();
+      this.syncSoundUI(enabled, false);
     });
   }
 
@@ -207,8 +237,15 @@ class RioAbiertoTurntableApp {
         ev.preventDefault();
         const nextPlaying = !this.engine.getPlaying();
         this.engine.setPlaying(nextPlaying);
-        this.audio.playDetentClick(nextPlaying ? 1.05 : 0.82);
+        this.groove.setPlaying(nextPlaying);
+        this.groove.playDetentClick(nextPlaying ? 1.05 : 0.82);
         this.syncPlayUI();
+        return;
+      }
+
+      if (ev.key === 'm' || ev.key === 'M') {
+        const enabled = this.groove.toggleSound();
+        this.syncSoundUI(enabled, false);
         return;
       }
 
@@ -216,7 +253,7 @@ class RioAbiertoTurntableApp {
         const order: Lang[] = ['de', 'it', 'en'];
         const nextLang = order[(order.indexOf(this.lang) + 1) % order.length];
         this.lang = nextLang;
-        this.audio.playDetentClick(1.18);
+        this.groove.playDetentClick(1.18);
         this.syncLanguageUI();
         this.renderCenterContent(this.activeTrack);
         this.updateReadouts();
@@ -234,6 +271,12 @@ class RioAbiertoTurntableApp {
     this.playIconEl.textContent = playing ? '❚❚' : '▶';
   }
 
+  private syncSoundUI(active: boolean, armed: boolean): void {
+    this.soundBtn.classList.toggle('is-active', active);
+    this.soundBtn.classList.toggle('is-armed', armed);
+    this.soundBtn.setAttribute('aria-pressed', String(active));
+  }
+
   private syncLanguageUI(): void {
     const ui = UI_STRINGS[this.lang];
     document.documentElement.lang = this.lang;
@@ -245,6 +288,9 @@ class RioAbiertoTurntableApp {
     this.arcBottomEl.textContent = ui.ringArcBottom;
     this.choreoKickerEl.textContent = ui.choreoPrefix;
     this.hintKeysEl.textContent = ui.hintKeys;
+    if (this.soundLabelEl) {
+      this.soundLabelEl.textContent = ui.soundLabel;
+    }
     this.plinthRegionEl.textContent =
       this.lang === 'de'
         ? CONTACT_INFO.regionDe
@@ -272,9 +318,8 @@ class RioAbiertoTurntableApp {
 
   private selectTrack(id: TrackId): void {
     if (id === this.activeTrack) {
-      // Pressing the active mixer channel gives a gentle cue pulse without blanking text
       this.engine.setChoreography(this.getTrackMeta(id).choreography, true);
-      this.audio.playTrackCue(id);
+      this.groove.playDetentClick(1.0);
       return;
     }
     this.applyTrack(id, { animate: true, playAudio: true });
@@ -303,18 +348,14 @@ class RioAbiertoTurntableApp {
     // Glide tonearm to this vinyl track band
     this.tonearmEl.style.transform = `translate(-50%, 0) rotate(${meta.tonearmDeg}deg)`;
 
+    // Switch synchronized music groove & hand-pair choreography together
+    this.groove.setTrack(id);
+    this.engine.setChoreography(meta.choreography, opts.animate);
+
     // Update track number & plinth choreography readout
     this.discTrackNumEl.textContent = `${meta.number} / 0${TRACKS.length}`;
     this.updateReadouts();
 
-    // Morph dancing hand-pair choreography + give subtle vinyl cue impulse
-    this.engine.setChoreography(meta.choreography, opts.animate);
-
-    if (opts.playAudio) {
-      this.audio.playTrackCue(id);
-    }
-
-    // Smooth center content transition
     if (this.switchTimer !== null) {
       window.clearTimeout(this.switchTimer);
       this.switchTimer = null;
@@ -336,8 +377,8 @@ class RioAbiertoTurntableApp {
   private updateReadouts(): void {
     const meta = this.getTrackMeta(this.activeTrack);
     const content = CONTENT[this.lang][this.activeTrack];
-    const rpmText = this.engine.getSpeed() === 45 ? '45 RPM' : '33⅓ RPM';
-    this.choreoReadoutEl.textContent = `${meta.number} · ${content.choreographyName} · ${rpmText}`;
+    const bpm = this.groove.getCurrentBpm();
+    this.choreoReadoutEl.textContent = `${meta.number} · ${content.choreographyName} · ${bpm} BPM`;
   }
 
   private renderCenterContent(id: TrackId): void {
@@ -391,7 +432,7 @@ class RioAbiertoTurntableApp {
       const copyBtn = el('button', 'copy-mini-btn', ui.copyEmail);
       copyBtn.type = 'button';
       copyBtn.addEventListener('click', () => {
-        this.audio.playDetentClick(1.2);
+        this.groove.playDetentClick(1.2);
         void navigator.clipboard?.writeText(CONTACT_INFO.email).catch(() => undefined);
         copyBtn.textContent = ui.copiedEmail;
         copyBtn.classList.add('is-copied');
@@ -416,6 +457,7 @@ class RioAbiertoTurntableApp {
         const cta = el('button', 'disc-cta', `${data.ctaLabel} →`);
         cta.type = 'button';
         cta.addEventListener('click', () => {
+          this.groove.unlockIfArmed();
           this.selectTrack(target);
         });
         frag.appendChild(cta);
@@ -426,22 +468,29 @@ class RioAbiertoTurntableApp {
     this.discContentEl.appendChild(frag);
   }
 
-  private updateVuMeter(energy: number): void {
+  private updateVuMeter(sync: MusicSyncState): void {
     this.vuTick += 1;
-    // Update VU bars at ~20Hz to stay gentle and authentic
-    if (this.vuTick % 3 !== 0) return;
+    if (this.vuTick % 2 !== 0) return;
 
     const playing = this.engine.getPlaying();
-    const weights = [0.55, 0.82, 1.0, 0.92, 0.74, 0.62, 0.44];
-    const now = performance.now() * 0.004;
+    // 7 frequency-weighted bars: bass frame-drum on left, conga mid, marimba melody on right!
+    const bands = [
+      sync.kickPulse * 1.0,
+      sync.kickPulse * 0.85 + sync.accentPulse * 0.25,
+      sync.kickPulse * 0.55 + sync.accentPulse * 0.65,
+      sync.accentPulse * 0.95 + sync.melodyPulse * 0.3,
+      sync.accentPulse * 0.55 + sync.melodyPulse * 0.75,
+      sync.melodyPulse * 0.95 + sync.phraseBreath * 0.2,
+      sync.melodyPulse * 0.72 + sync.phraseBreath * 0.3,
+    ];
 
     this.vuBars.forEach((bar, i) => {
       if (!playing) {
         bar.style.height = '3px';
         return;
       }
-      const shimmer = 0.75 + 0.25 * Math.sin(now + i * 1.15);
-      const h = Math.round(4 + energy * weights[i] * shimmer * 12);
+      const level = Math.min(1, bands[i] ?? 0);
+      const h = Math.round(3 + level * 13);
       bar.style.height = `${h}px`;
     });
   }
