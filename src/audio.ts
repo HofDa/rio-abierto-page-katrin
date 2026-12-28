@@ -425,7 +425,8 @@ export class SynchronizedGrooveEngine {
     const effectiveBpm = groove.bpm * (this.speedMode === 45 ? 1.24 : 1.0);
 
     if (this.playing) {
-      const clockDt = Math.min(Math.max(now - this.lastClockSec, 0), 0.05);
+      // Use elapsed musical time even below 20 fps. Match the scheduler's background-tab guard.
+      const clockDt = Math.min(Math.max(now - this.lastClockSec, 0), 0.25);
       this.beatCounter += (clockDt * effectiveBpm) / 60;
     }
     this.lastClockSec = now;

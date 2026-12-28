@@ -265,6 +265,7 @@ class RioAbiertoTurntableApp {
     const playing = this.engine.getPlaying();
     const ui = UI_STRINGS[this.lang];
     this.shell.dataset.playing = String(playing);
+    if (!playing) this.vuBars.forEach(bar => { bar.style.height = '3px'; });
     this.playBtn.classList.toggle('is-active', playing);
     this.playBtn.setAttribute('aria-pressed', String(playing));
     this.playBtn.setAttribute('aria-label', playing ? ui.pauseLabel : ui.playLabel);
@@ -394,8 +395,11 @@ class RioAbiertoTurntableApp {
       frag.appendChild(el('p', 'disc-subtitle', data.subtitle));
     }
 
+    // Narrow layouts keep the title and action on the record and place longer text below it.
+    const details = el('div', 'disc-details');
+    frag.appendChild(details);
     if (data.body) {
-      frag.appendChild(el('p', 'disc-copy', data.body));
+      details.appendChild(el('p', 'disc-copy', data.body));
     }
 
     if (data.tags && data.tags.length > 0) {
@@ -403,11 +407,11 @@ class RioAbiertoTurntableApp {
       data.tags.forEach((tag) => {
         tagsWrap.appendChild(el('span', 'disc-tag', tag));
       });
-      frag.appendChild(tagsWrap);
+      details.appendChild(tagsWrap);
     }
 
     if (data.quote) {
-      frag.appendChild(el('p', 'disc-quote', data.quote));
+      details.appendChild(el('p', 'disc-quote', data.quote));
     }
 
     if (data.items && data.items.length > 0) {
@@ -418,12 +422,10 @@ class RioAbiertoTurntableApp {
         row.appendChild(el('span', 'session-detail', item.detail));
         list.appendChild(row);
       });
-      frag.appendChild(list);
+      details.appendChild(list);
     }
 
     if (id === 'contact') {
-      const actions = el('div', 'contact-actions');
-
       const mailLink = el('a', 'contact-primary-btn', `${ui.writeEmail} →`);
       mailLink.href = `mailto:${CONTACT_INFO.email}?subject=Rio%20Abierto%20—%20${encodeURIComponent(CONTACT_INFO.name)}`;
 
@@ -443,10 +445,9 @@ class RioAbiertoTurntableApp {
       });
 
       pill.append(emailSpan, copyBtn);
-      actions.append(mailLink, pill);
-      frag.appendChild(actions);
-
-      frag.appendChild(el('p', 'disc-meta', `${data.locationLine ?? ''} · ${ui.languagesSpoken}`));
+      frag.appendChild(mailLink);
+      details.appendChild(pill);
+      details.appendChild(el('p', 'disc-meta', `${data.locationLine ?? ''} · ${ui.languagesSpoken}`));
     } else {
       if (data.locationLine) {
         frag.appendChild(el('p', 'disc-meta', data.locationLine));

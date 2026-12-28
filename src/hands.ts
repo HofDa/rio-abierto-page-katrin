@@ -1,3 +1,4 @@
+import { MosaicRing } from './mosaic';
 import type { MusicSyncState } from './audio';
 import type { ChoreographyId } from './data/content';
 
@@ -18,7 +19,7 @@ interface FingerSpec {
 }
 
 interface HandKinematics {
-  reach: number; // radial beat pulse (4..24) while wrist stays anchored at outer ring
+  reach: number; // radial pulse on each beat
   pairGapDeltaDeg: number; // subtle breathing inside the pair
   wristTiltDeg: number; // expressive wrist dance sweep
   wristTwist: number; // 3D forearm pronation/supination illusion
@@ -243,6 +244,7 @@ function computeMosaicFinger(
 }
 
 interface MosaicHandPaths {
+  fingertip: Vec2;
   grout: string;
   primary: string;
   secondary: string;
@@ -451,6 +453,7 @@ function buildMosaicHandPaths(k: HandKinematics): MosaicHandPaths {
   );
 
   return {
+    fingertip: { x: (middle.l2.x + middle.r2.x) / 2, y: (middle.l2.y + middle.r2.y) / 2 },
     grout,
     primary: buckets.primary.join(' '),
     secondary: buckets.secondary.join(' '),
@@ -461,7 +464,7 @@ function buildMosaicHandPaths(k: HandKinematics): MosaicHandPaths {
 
 /**
  * Five deeply expressive, beat-synchronized Rio Abierto hand-pair dance choreographies.
- * Positioned outside the turntable, anchored on the spot, pointing generally toward the center.
+ * Each pair stays at its own angle and reaches toward the center.
  */
 function evaluateChoreography(
   choreo: ChoreographyId,
@@ -674,6 +677,7 @@ interface HandDomEntry {
   pairIdx: number;
   isLeft: boolean;
   group: SVGGElement;
+  backing: SVGPathElement;
   grout: SVGPathElement;
   primary: SVGPathElement;
   secondary: SVGPathElement;
@@ -692,11 +696,10 @@ export class TurntableHandsEngine {
   private handsLayer: SVGGElement;
   private pulseRingOuter: SVGCircleElement;
   private pulseRingInner: SVGCircleElement;
-  private outerHalo: SVGCircleElement | null;
+  private ring: MosaicRing;
   private callbacks: TurntableCallbacks;
 
   private hands: HandDomEntry[] = [];
-  private pairBeadGroups: SVGGElement[] = [];
   private rafId: number | null = null;
   private lastTs = 0;
 
@@ -728,12 +731,13 @@ export class TurntableHandsEngine {
     const handsLayer = svg.querySelector<SVGGElement>('#dancing-hands-layer');
     const pOuter = svg.querySelector<SVGCircleElement>('#vinyl-pulse-outer');
     const pInner = svg.querySelector<SVGCircleElement>('#vinyl-pulse-inner');
-    this.outerHalo = svg.querySelector<SVGCircleElement>('#outer-dance-halo');
+    const canvas = svg.parentElement?.querySelector<HTMLCanvasElement>('.mosaic-ring');
 
-    if (!platter || !handsLayer || !pOuter || !pInner) {
+    if (!canvas || !platter || !handsLayer || !pOuter || !pInner) {
       throw new Error('Missing required turntable SVG layers');
     }
 
+    this.ring = new MosaicRing(canvas, PAIR_COUNT);
     this.platterGroup = platter;
     this.handsLayer = handsLayer;
     this.pulseRingOuter = pOuter;
@@ -823,42 +827,21 @@ export class TurntableHandsEngine {
       pairGroup.setAttribute('class', 'hand-pair-group');
       pairGroup.dataset.pair = String(pairIdx);
 
-      // Decorative mosaic ceramic tesserae beads arching behind each handpair's wrists
-      const pairBaseDeg = pairIdx * (360 / PAIR_COUNT);
-      const beadGroup = document.createElementNS(SVG_NS, 'g');
-      const beadOffsets = [-5.4, -2.7, 0, 2.7, 5.4];
-      const beadColors = [palette.secondary, palette.highlight, palette.jewel, palette.highlight, palette.secondary];
-      beadOffsets.forEach((offDeg, bIdx) => {
-        const a = (pairBaseDeg + offDeg) * DEG2RAD;
-        const r = 579;
-        const bx = Math.cos(a) * r;
-        const by = Math.sin(a) * r;
-        const size = bIdx === 2 ? 7.2 : bIdx % 2 === 1 ? 5.2 : 4.4;
-        const diamond = document.createElementNS(SVG_NS, 'polygon');
-        diamond.setAttribute(
-          'points',
-          `0,${-size} ${size * 0.85},0 0,${size} ${-size * 0.85},0`,
-        );
-        diamond.setAttribute('transform', `translate(${fmt(bx)}, ${fmt(by)}) rotate(${fmt(pairBaseDeg + offDeg - 90)})`);
-        diamond.setAttribute('fill', beadColors[bIdx]);
-        diamond.setAttribute('stroke', palette.grout);
-        diamond.setAttribute('stroke-width', '1.4');
-        beadGroup.appendChild(diamond);
-      });
-      pairGroup.appendChild(beadGroup);
-      this.pairBeadGroups.push(beadGroup);
-
       for (const isLeft of [true, false]) {
         const g = document.createElementNS(SVG_NS, 'g');
         g.setAttribute('class', isLeft ? 'dancing-hand hand-left' : 'dancing-hand hand-right');
 
-        // Dark ceramic mortar bed silhouette framing every hand clearly on the sunlit plinth
+        // A fine warm edge separates the fingers from the cool water tiles.
+        const backing = document.createElementNS(SVG_NS, 'path');
+        backing.setAttribute('stroke', '#0b1528');
+        backing.setAttribute('stroke-width', '6');
+        backing.setAttribute('stroke-linejoin', 'round');
+        backing.setAttribute('opacity', '0.72');
         const grout = document.createElementNS(SVG_NS, 'path');
         grout.setAttribute('fill', palette.grout);
         grout.setAttribute('stroke', palette.groutRim);
-        grout.setAttribute('stroke-width', '1.15');
+        grout.setAttribute('stroke-width', '1.8');
         grout.setAttribute('stroke-linejoin', 'round');
-        grout.setAttribute('filter', 'url(#hand-shadow)');
 
         const makeTileLayer = (color: string) => {
           const p = document.createElementNS(SVG_NS, 'path');
@@ -874,13 +857,14 @@ export class TurntableHandsEngine {
         const highlight = makeTileLayer(palette.highlight);
         const jewel = makeTileLayer(palette.jewel);
 
-        g.append(grout, primary, secondary, highlight, jewel);
+        g.append(backing, grout, primary, secondary, highlight, jewel);
         pairGroup.appendChild(g);
 
         this.hands.push({
           pairIdx,
           isLeft,
           group: g,
+          backing,
           grout,
           primary,
           secondary,
@@ -920,6 +904,7 @@ export class TurntableHandsEngine {
         if (delta < -Math.PI) delta += Math.PI * 2;
         const deltaDeg = delta / DEG2RAD;
         this.platterDeg = (this.platterDeg + deltaDeg) % 360;
+        if (!this.isPlaying) this.platterGroup.setAttribute('transform', `rotate(${this.platterDeg})`);
         this.dragVelocityDeg = clamp(deltaDeg * 40, -140, 140);
         this.dragLastAngleRad = angleRad;
       }
@@ -927,6 +912,9 @@ export class TurntableHandsEngine {
 
     this.svg.addEventListener('pointerdown', (ev) => {
       const { r, angleRad } = this.getPointerPolar(ev);
+      if (this.isPlaying && r > 394 && r <= 588) {
+        this.ring.splash(Math.cos(angleRad) * r, Math.sin(angleRad) * r);
+      }
       // Direct turntable vinyl platter scrub inside the turntable rim (R = 258..392)
       if (r >= 258 && r <= 394) {
         this.isDragging = true;
@@ -940,7 +928,7 @@ export class TurntableHandsEngine {
     const endDrag = (ev: PointerEvent) => {
       if (!this.isDragging) return;
       this.isDragging = false;
-      this.spinBoostVel = this.dragVelocityDeg * 0.55;
+      this.spinBoostVel = this.isPlaying ? this.dragVelocityDeg * 0.55 : 0;
       this.svg.classList.remove('is-scrubbing');
       if (this.svg.hasPointerCapture(ev.pointerId)) {
         this.svg.releasePointerCapture(ev.pointerId);
@@ -955,10 +943,10 @@ export class TurntableHandsEngine {
   }
 
   public start(): void {
-    if (this.rafId !== null) return;
+    if (!this.isPlaying || this.rafId !== null) return;
     this.lastTs = performance.now();
     const tick = (now: number) => {
-      const dt = Math.min((now - this.lastTs) / 1000, 0.05);
+      const dt = Math.min((now - this.lastTs) / 1000, 0.25);
       this.lastTs = now;
       this.renderFrame(dt);
       this.rafId = requestAnimationFrame(tick);
@@ -972,7 +960,7 @@ export class TurntableHandsEngine {
       this.currentChoreo = next;
       this.choreoBlend = 0;
     }
-    if (withCueImpulse && !this.reducedMotion) {
+    if (this.isPlaying && withCueImpulse && !this.reducedMotion) {
       this.spinBoostVel = Math.min(this.spinBoostVel + 52, 78);
     }
     if (!this.isPlaying) {
@@ -983,6 +971,13 @@ export class TurntableHandsEngine {
 
   public setPlaying(playing: boolean): void {
     this.isPlaying = playing;
+    if (playing) {
+      this.start();
+    } else if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+      this.spinBoostVel = 0;
+    }
   }
 
   public getPlaying(): boolean {
@@ -991,7 +986,7 @@ export class TurntableHandsEngine {
 
   public setSpeed(rpm: 33 | 45): void {
     this.speedMode = rpm;
-    if (!this.reducedMotion) {
+    if (this.isPlaying && !this.reducedMotion) {
       this.spinBoostVel += rpm === 45 ? 18 : -10;
     }
   }
@@ -1006,8 +1001,6 @@ export class TurntableHandsEngine {
     if (this.isPlaying && !this.isDragging) {
       const baseDegPerSec = (sync.bpm / 88) * 11.5;
       this.platterDeg = (this.platterDeg + (baseDegPerSec + this.spinBoostVel) * dt) % 360;
-    } else if (!this.isDragging && Math.abs(this.spinBoostVel) > 0.05) {
-      this.platterDeg = (this.platterDeg + this.spinBoostVel * dt) % 360;
     }
 
     this.spinBoostVel *= Math.exp(-3.4 * dt);
@@ -1020,14 +1013,7 @@ export class TurntableHandsEngine {
     // Rotate inner turntable vinyl platter & strobe rim
     this.platterGroup.setAttribute('transform', `rotate(${this.platterDeg.toFixed(2)})`);
 
-    // Pulse each outer pair's mosaic tesserae beads on melodic chimes
-    for (let i = 0; i < this.pairBeadGroups.length; i++) {
-      const g = sync.pairGlow[i] ?? 0;
-      const beadGroup = this.pairBeadGroups[i];
-      beadGroup.setAttribute('opacity', (0.7 + g * 0.3).toFixed(2));
-    }
-
-    for (const entry of this.hands) {
+    for (const [index, entry] of this.hands.entries()) {
       const { pairIdx, isLeft, group, grout, primary, secondary, highlight, jewel } = entry;
       const targetK = evaluateChoreography(this.currentChoreo, pairIdx, isLeft, sync);
       const k =
@@ -1039,7 +1025,7 @@ export class TurntableHandsEngine {
             )
           : targetK;
 
-      // Stationary pair station OUTSIDE the turntable (R = 562 -> fingertips around R = 418..438)
+      // Each pair keeps its station as the dance travels around the ring.
       const pairBaseDeg = pairIdx * (360 / PAIR_COUNT);
       const halfPairSepDeg = 7.4 + k.pairGapDeltaDeg * 0.45;
       const localThetaDeg = pairBaseDeg + (isLeft ? halfPairSepDeg : -halfPairSepDeg);
@@ -1061,16 +1047,19 @@ export class TurntableHandsEngine {
       }
 
       const thetaRad = localThetaDeg * DEG2RAD;
-      // Anchored OUTSIDE the R=390 turntable rim so fingertips dance right around R=412..442!
-      const wristR = 562 - k.reach;
+      // One full in-and-out stroke every four beats, with the second hand following its partner.
+      const phase = sync.beatFloat * Math.PI / 2 - pairBaseDeg * DEG2RAD - (isLeft ? 0 : 0.42);
+      const inward = (1 - Math.cos(phase)) / 2;
+      const wristR = 566 - inward * 45 - k.reach * 0.55;
       const wx = Math.cos(thetaRad) * wristR;
       const wy = Math.sin(thetaRad) * wristR;
 
       const mirrorTilt = isLeft ? -k.wristTiltDeg : k.wristTiltDeg;
       const rotDeg = localThetaDeg - 90 + mirrorTilt;
-      const baseScale = 1.02;
-      const scaleX = (isLeft ? -1 : 1) * baseScale * k.wristTwist;
-      const scaleY = baseScale * k.palmStretch;
+      const scaleX = (isLeft ? -1 : 1) * 1.13 * k.wristTwist;
+      // Foreshorten at the end of a reach so the longest finger clears the brass rim.
+      const span = Math.max(...FINGER_SPECS.map((f, i) => -f.baseY + f.len * k.fingerExtend[i] + 8));
+      const scaleY = Math.min((0.99 - 0.08 * inward) * k.palmStretch, (wristR - 397) / span);
 
       group.setAttribute(
         'transform',
@@ -1078,18 +1067,31 @@ export class TurntableHandsEngine {
       );
 
       const mosaic = buildMosaicHandPaths(k);
+      entry.backing.setAttribute('d', mosaic.grout);
       grout.setAttribute('d', mosaic.grout);
       primary.setAttribute('d', mosaic.primary);
       secondary.setAttribute('d', mosaic.secondary);
       highlight.setAttribute('d', mosaic.highlight);
       jewel.setAttribute('d', mosaic.jewel);
 
-      // Jewel center diamond & ring fingertip shimmer subtly on musical melody chimes
+      // Transform the articulated fingertip into the same coordinates as the water.
       const glow = sync.pairGlow[pairIdx] ?? 0;
+      const angle = rotDeg * DEG2RAD;
+      const tx = mosaic.fingertip.x * scaleX;
+      const ty = mosaic.fingertip.y * scaleY;
+      this.ring.stir(
+        index,
+        wx + tx * Math.cos(angle) - ty * Math.sin(angle),
+        wy + tx * Math.sin(angle) + ty * Math.cos(angle),
+        sync.beatFloat,
+        glow,
+      );
       jewel.style.filter = glow > 0.15 ? `brightness(${(1 + glow * 0.28).toFixed(2)})` : '';
     }
 
-    // Beat-synchronized vinyl rings inside the turntable platter + subtle outer dance halo
+    this.ring.update(sync.beatFloat);
+
+    // Beat-synchronized vinyl rings inside the turntable platter
     const outerR = 340 + sync.kickPulse * 10 + sync.melodyPulse * 4;
     const innerR = 280 + sync.kickPulse * 7 + sync.accentPulse * 4;
     this.pulseRingOuter.setAttribute('r', fmt(outerR));
@@ -1102,11 +1104,6 @@ export class TurntableHandsEngine {
       'stroke-opacity',
       (0.28 + sync.accentPulse * 0.42 + sync.kickPulse * 0.2).toFixed(2),
     );
-
-    if (this.outerHalo) {
-      this.outerHalo.setAttribute('r', fmt(404 + sync.kickPulse * 7));
-      this.outerHalo.setAttribute('stroke-opacity', (0.22 + sync.kickPulse * 0.34).toFixed(2));
-    }
 
     this.callbacks.onPulse?.(sync);
   }

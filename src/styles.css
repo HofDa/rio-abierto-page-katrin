@@ -74,6 +74,7 @@ a:focus-visible {
   height: 100dvh;
   overflow: hidden;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--nav-h) minmax(0, 1fr);
   background:
     radial-gradient(circle at 50% 54%, color-mix(in srgb, var(--track-glow) 46%, transparent) 0%, transparent 56%),
@@ -116,7 +117,7 @@ a:focus-visible {
   max-width: 1460px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(175px, 1fr) auto minmax(175px, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: clamp(10px, 1.5vw, 22px);
 }
@@ -560,6 +561,7 @@ a:focus-visible {
    ========================================================= */
 .turntable-assembly {
   --platter-size: min(calc(100dvh - var(--nav-h) - 14px), calc(100vw - 24px), 870px);
+  container-type: inline-size;
   position: relative;
   width: var(--platter-size);
   height: var(--platter-size);
@@ -568,7 +570,24 @@ a:focus-visible {
   flex-shrink: 0;
 }
 
+.turntable-assembly::before {
+  content: '';
+  position: absolute;
+  inset: 0.8%;
+  border-radius: 50%;
+  background: #142333;
+  box-shadow: 0 0 0 1px #bc7835, 0 7px 15px rgba(80, 31, 16, 0.34);
+}
+
+.mosaic-ring {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .turntable-svg {
+  position: relative;
   width: 100%;
   height: 100%;
   display: block;
@@ -811,12 +830,13 @@ a:focus-visible {
   box-shadow: 0 7px 18px color-mix(in srgb, var(--track-accent) 50%, transparent);
 }
 
-.contact-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  margin-top: 1px;
+.disc-details {
+  display: contents;
+}
+
+.contact-email-pill,
+.disc-details .disc-meta {
+  order: 1;
 }
 
 .contact-email-pill {
@@ -892,9 +912,7 @@ a:focus-visible {
   .svg-tonearm-rig {
     display: none;
   }
-}
 
-@media (max-width: 980px) {
   .mixer-rail {
     grid-template-columns: auto 1fr auto;
     gap: 8px;
@@ -907,6 +925,7 @@ a:focus-visible {
   .mixer-btn {
     min-width: 68px;
     padding: 4px 6px 5px;
+    flex: 1;
   }
 
   .btn-ch {
@@ -915,6 +934,33 @@ a:focus-visible {
 
   .plinth-readout {
     display: none;
+  }
+}
+
+@media (min-width: 741px) and (max-width: 920px) {
+  .mixer-brand {
+    gap: 6px;
+    padding-right: 0;
+  }
+
+  .mixer-controls,
+  .mixer-channels {
+    gap: 3px;
+  }
+
+  .mixer-btn {
+    min-width: 57px;
+    padding-inline: 3px;
+  }
+
+  .sound-text-label {
+    display: none;
+  }
+
+  .lang-btn,
+  .hw-micro-btn {
+    min-width: 28px;
+    padding-inline: 4px;
   }
 }
 
@@ -1007,10 +1053,55 @@ a:focus-visible {
     white-space: nowrap;
   }
 
-  /* Symmetrically centered turntable + outer mosaic hand ring on narrow phones */
   .turntable-assembly {
-    --platter-size: min(142vw, calc(100dvh - var(--nav-h) - 62px), 575px);
+    --platter-size: min(calc(100vw - 12px), calc(100dvh - var(--nav-h) - 62px));
     transform: translateY(-10px);
+  }
+}
+
+/* Give the text more room on compact records without reaching the vinyl. */
+@container (min-width: 560px) and (max-width: 710px) {
+  .label-arc-text {
+    display: none;
+  }
+
+  .center-disc {
+    width: 40%;
+    height: 40%;
+    padding-block: 1%;
+  }
+
+  .record-label {
+    transform: scale(1.05);
+  }
+
+  .disc-body {
+    gap: 4px;
+  }
+
+  .disc-sessions {
+    gap: 2px;
+  }
+
+  .session-row {
+    padding-bottom: 2px;
+  }
+}
+
+/* Keep the whole mosaic in view, even when the record alone is too small for the full text. */
+@media (max-width: 640px), (max-height: 730px) and (max-width: 740px), (max-height: 640px) {
+  .turntable-stage {
+    --details-h: clamp(145px, 24dvh, 212px);
+    padding: 0 0 var(--details-h);
+  }
+
+  .turntable-assembly {
+    --platter-size: min(calc(100vw - 12px), calc(100dvh - var(--nav-h) - var(--details-h) - 16px), 580px);
+    transform: none;
+  }
+
+  .record-label {
+    transform: scale(1.14);
   }
 
   .label-arc-text {
@@ -1018,102 +1109,54 @@ a:focus-visible {
   }
 
   .center-disc {
-    width: calc(var(--platter-size) * 0.415);
-    height: calc(var(--platter-size) * 0.415);
-    padding: 10px 14px 9px;
+    width: calc(var(--platter-size) * 0.45);
+    height: calc(var(--platter-size) * 0.45);
+    padding: 3% 3.5%;
   }
 
   .disc-top-stamp {
     font-size: 7.5px;
-    gap: 6px;
+    gap: 5px;
   }
 
   .spindle-pin {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
   }
 
   .disc-body {
-    max-width: 96%;
-    gap: 4px;
+    max-width: 100%;
+    gap: clamp(3px, calc(var(--platter-size) * 0.013), 9px);
+  }
+
+  .disc-body.is-switching {
+    transform: none;
   }
 
   .disc-eyebrow {
-    font-size: 7.5px;
-    letter-spacing: 0.11em;
+    font-size: clamp(7px, calc(var(--platter-size) * 0.021), 10px);
+    text-wrap: balance;
+    letter-spacing: 0.08em;
+    max-width: 91%;
+    color: #a43925;
   }
 
   .disc-heading {
-    font-size: clamp(18px, 4.9vw, 23px);
-  }
-
-  .disc-subtitle {
-    font-size: 12.5px;
-  }
-
-  .disc-copy {
-    font-size: 10.5px;
-    line-height: 1.36;
-    max-width: 28ch;
-  }
-
-  .disc-quote {
-    font-size: 11.5px;
-    line-height: 1.25;
+    font-size: clamp(16px, calc(var(--platter-size) * 0.06), 30px);
+    text-wrap: balance;
   }
 
   .disc-meta {
-    font-size: 7.8px;
-    letter-spacing: 0.11em;
-  }
-
-  .disc-sessions {
-    gap: 2.5px;
+    font-size: 8px;
+    letter-spacing: 0.08em;
     margin: 0;
-  }
-
-  .session-row {
-    padding-bottom: 2.5px;
-  }
-
-  .session-title {
-    font-size: 10px;
-  }
-
-  .session-detail {
-    font-size: 8.6px;
-    line-height: 1.18;
   }
 
   .disc-cta,
   .contact-primary-btn {
-    padding: 4.5px 11px;
-    font-size: 9.6px;
-    margin-top: 1px;
-  }
-
-  .contact-actions {
-    gap: 4px;
-  }
-
-  .contact-email-pill {
-    padding: 3px 4px 3px 8px;
-    gap: 4px;
-  }
-
-  .contact-email-text {
-    font-size: 8.5px;
+    padding: 5px 9px;
+    font-size: clamp(8px, calc(var(--platter-size) * 0.026), 12px);
     white-space: nowrap;
-  }
-
-  .copy-mini-btn {
-    padding: 2.5px 6px;
-    font-size: 7.8px;
-  }
-
-  .disc-tag {
-    padding: 2px 6px;
-    font-size: 7.5px;
   }
 
   .disc-dots {
@@ -1124,23 +1167,177 @@ a:focus-visible {
     width: 6px;
     height: 6px;
   }
-}
 
-/* Very short landscape screens (e.g. small laptops 1280x640) */
-@media (max-height: 680px) and (min-width: 741px) {
-  :root {
-    --nav-h: 60px;
+  .disc-details {
+    position: absolute;
+    top: calc(50% + var(--platter-size) / 2 + clamp(8px, 3dvh, 28px));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(88vw, 430px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    text-wrap: balance;
   }
 
-  .mixer-btn {
-    height: 40px;
-  }
-
-  .turntable-assembly {
-    --platter-size: min(calc(100dvh - var(--nav-h) - 16px), calc(100vw - 24px), 780px);
+  .disc-copy,
+  .disc-quote,
+  .disc-sessions {
+    max-width: 100%;
+    margin: 0;
+    color: var(--ink-dark);
   }
 
   .disc-copy {
-    line-height: 1.38;
+    font-size: clamp(12px, 1.65dvh, 15px);
+    line-height: 1.4;
+  }
+
+  .disc-quote {
+    font-size: 16px;
+  }
+
+  .disc-details .disc-meta {
+    color: var(--ink-muted);
+    font-size: 10px;
+  }
+
+  .session-detail {
+    font-size: clamp(10px, 1.3dvh, 12px);
+  }
+
+  .session-title {
+    font-size: clamp(12px, 1.5dvh, 14px);
+  }
+
+  .disc-sessions {
+    gap: 5px;
+  }
+
+  .disc-tag {
+    font-size: 9px;
+  }
+
+  .contact-email-text {
+    font-size: 11px;
+  }
+
+  .copy-mini-btn {
+    font-size: 10px;
+    padding: 5px 10px;
+  }
+}
+
+@media (max-width: 740px) and (max-height: 710px) {
+  .plinth-readout.readout-left {
+    display: none;
+  }
+
+  .disc-details {
+    gap: 6px;
+    top: calc(50% + var(--platter-size) / 2 + 8px);
+  }
+
+  .disc-sessions {
+    gap: 3px;
+  }
+}
+
+@media (max-width: 365px) {
+  .brand-name {
+    font-size: 14px;
+    white-space: normal;
+  }
+
+  .mixer-brand {
+    gap: 5px;
+  }
+
+  .lang-btn,
+  .hw-micro-btn {
+    min-width: 24px;
+    padding: 0 4px;
+  }
+}
+
+/* Short landscape screens keep the text beside the complete ring. */
+@media (max-height: 640px) and (min-aspect-ratio: 6/5) {
+  .turntable-stage {
+    --details-w: min(46vw, 450px);
+    padding: 0 var(--details-w) 0 0;
+  }
+
+  .turntable-assembly {
+    --platter-size: min(calc(100dvh - var(--nav-h) - 14px), calc(100vw - var(--details-w) - 12px));
+  }
+
+  .disc-details {
+    top: 50%;
+    left: calc(50% + var(--platter-size) / 2 + var(--details-w) / 2);
+    width: calc(var(--details-w) - 32px);
+    transform: translate(-50%, -50%);
+  }
+
+  .plinth-readout,
+  .svg-tonearm-rig {
+    display: none;
+  }
+}
+
+@media (max-height: 400px) and (min-width: 540px) and (max-width: 740px) {
+  :root {
+    --nav-h: 62px;
+  }
+
+  .mixer-brand {
+    display: none;
+  }
+
+  .mixer-rail {
+    grid-template-rows: auto;
+  }
+
+  .mixer-channels {
+    grid-area: 1 / 1;
+  }
+}
+
+@container (max-width: 340px) {
+  .record-label {
+    transform: scale(1.22);
+  }
+
+  .center-disc {
+    width: 48%;
+    height: 48%;
+  }
+
+  .disc-top-stamp {
+    display: none;
+  }
+
+  .disc-cta,
+  .contact-primary-btn {
+    padding: 4px 7px;
+  }
+}
+
+@container (max-width: 270px) {
+  .disc-dots {
+    display: none;
+  }
+
+  .disc-heading {
+    font-size: 14px;
+  }
+
+  .disc-body {
+    gap: 2px;
+  }
+
+  .disc-eyebrow,
+  .disc-meta {
+    font-size: 6px;
   }
 }
