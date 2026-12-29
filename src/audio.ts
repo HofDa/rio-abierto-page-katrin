@@ -5,7 +5,7 @@ import { FEELINGS, feltAfter } from './feelings.ts';
 import { Ensemble, type Voice } from './instruments.ts';
 import type { Mixer } from './mixer.ts';
 import type { Cut, Hit } from './record.ts';
-import { ensureRecord, getRecord, hasRecord, PAGE_RECORDS } from './records.ts';
+import { ensureRecord, getRecord, hasRecord } from './records.ts';
 
 export interface MusicSyncState {
   /** Continuous across song changes, so waves already in motion fade naturally. */
@@ -195,7 +195,7 @@ export class SynchronizedGrooveEngine {
       }
       if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => this.updateClock());
       if (this.audioClock) this.cueFrom(this.position());
-      void this.preload(true);
+      void this.loadSelected();
     } else {
       this.deck.stop(.012);
       this.hush();
@@ -211,15 +211,21 @@ export class SynchronizedGrooveEngine {
     if (this.soundOn && this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => undefined);
   }
 
-  /** Fetch the current record ahead of the first gesture; other page records wait until sound is active. */
-  async preload(fetchOthers = false) {
+  /** Wait until the gesture has selected its destination before requesting audio. */
+  private async loadSelected() {
     const target = this.track;
-    await ensureRecord(target);
-    // Somebody has reached for another record in the meantime.
-    if (this.track !== target) return;
-    if (await this.deck.load(target, () => this.arrive()) && (fetchOthers || this.soundOn)) {
-      void this.deck.fetchAll(PAGE_RECORDS.filter((id) => id !== target));
+    // Drop back to silent navigation on a broken connection. The sound button can retry.
+    const failed = () => {
+      if (this.track === target && this.soundOn) this.toggleSound();
+    };
+    try {
+      await ensureRecord(target);
+    } catch {
+      failed();
+      return;
     }
+    if (this.track !== target || !this.soundOn) return;
+    await this.deck.load(target, () => this.arrive(), failed);
   }
 
   /** The opening of the record has arrived, or all of it. */
@@ -264,6 +270,7 @@ export class SynchronizedGrooveEngine {
     this.track = next;
     this.makeRoom();
     this.deck.stop(.07);
+    this.deck.unload();
     this.ensemble?.fadeVoices(.3);
     this.waiting = true;
     if (hasRecord(next)) {
@@ -274,10 +281,12 @@ export class SynchronizedGrooveEngine {
         if (this.track !== next) return;
         this.cueFrom(0);
         this.previousBeats -= this.cut.beatAt(0);
+      }, () => {
+        // The animation can continue with the opening score while offline.
       });
     }
     const load = () => {
-      if (this.track === next && (this.soundOn || this.soundArmed)) void this.preload(this.soundOn);
+      if (this.track === next && this.soundOn) void this.loadSelected();
     };
     if (patience) setTimeout(load, patience);
     else load();

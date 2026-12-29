@@ -79,7 +79,7 @@ export const CREDITS: Record<RecordId, Credit> = {
   },
 };
 
-/** Fetched behind the first record. The others are only loaded when somebody puts them on. */
+/** The five records associated with navigation pages. */
 export const PAGE_RECORDS: TrackId[] = ['home', 'method', 'about', 'sessions', 'contact'];
 
 const homeCut = new Cut(home);
@@ -121,7 +121,7 @@ export function ensureRecord(track: RecordId): Promise<Cut> {
     const cut = new Cut(score);
     loaded[track] = cut;
     return cut;
-  });
+  }).finally(() => pending.delete(track));
   pending.set(track, promise);
   return promise;
 }

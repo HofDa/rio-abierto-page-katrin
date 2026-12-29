@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { CONTACT_INFO, CONTENT, VOICES, cardsOfPage } from '../src/data/content.ts';
+import { build } from 'vite';
+import { INFO, INSTAGRAM, SITE, canonical } from '../src/site.ts';
+import { CONTACT_INFO, CONTENT, VOICES, UI_STRINGS, cardsOfPage } from '../src/data/content.ts';
 import { PRIVACY } from '../src/data/privacy.ts';
 import { CREDITS as BROWSER_CREDITS } from '../src/records.browser.ts';
 import { CREDITS } from '../src/records.ts';
@@ -54,21 +56,50 @@ test('the page loads nothing from other companies', () => {
       .replace(/<link\s+rel="(canonical|alternate)"[^>]*href="https:\/\/hofda\.github\.io\/rio-abierto-page-katrin\/[^"]*"[^>]*>/g, '');
     assert.doesNotMatch(clean, /(href|src)="(https?:)?\/\//);
   }
-  assert.match(CONTACT_INFO.email, /^\S+@\S+$/);
+  if (CONTACT_INFO.email) assert.match(CONTACT_INFO.email, /^\S+@\S+$/);
 });
 
-test('structured data and discovery files are valid for SEO and GEO', () => {
-  const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
-  const html = read('index.html');
-  const match = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
-  assert.ok(match, 'index.html contains JSON-LD');
-  const data = JSON.parse(match[1]);
-  const types = new Set(data['@graph'].map(item => item['@type']));
-  for (const needed of ['WebSite', 'Person', 'SportsActivityLocation', 'Course', 'FAQPage']) {
-    assert.ok(types.has(needed), 'JSON-LD includes ' + needed);
+test('each language ships its own crawlable page, share metadata and working asset paths', async () => {
+  const { output } = await build({ logLevel: 'silent', build: { write: false } });
+  const files = new Map(output.map(asset => [asset.fileName, asset.source]));
+  const map = files.get('sitemap.xml'), summary = files.get('llms.txt');
+  assert.match(summary, /Katrin Unterhofer[\s\S]*Río Abierto[\s\S]*Bozen \/ Bolzano/);
+  assert.ok(summary.includes(INSTAGRAM));
+  assert.equal(map.match(/<loc>/g).length, LANGUAGES.length);
+  for (const lang of LANGUAGES) {
+    const html = files.get(lang + '/index.html'), url = canonical(lang);
+    const ui = UI_STRINGS[lang];
+    for (const text of [ui.arrivalQuestion, ui.firstSession, INFO[lang].intro, INSTAGRAM,
+      '<html lang="' + lang + '"', '<title>' + ui.htmlTitle + '</title>',
+      'rel="canonical" href="' + url + '"', 'property="og:url" content="' + url + '"',
+      'name="description" content="' + ui.metaDescription + '"']) {
+      assert.ok(html.includes(text), text);
+    }
+    assert.ok(map.includes('<loc>' + url + '</loc>'));
+    assert.ok(summary.includes(url));
+    for (const code of LANGUAGES) {
+      const pair = 'hreflang="' + code + '" href="' + canonical(code) + '"';
+      assert.ok(html.includes(pair));
+      assert.equal(map.split(pair).length - 1, LANGUAGES.length);
+    }
+    const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
+    const entity = type => graph.find(item => item['@type'] === type);
+    assert.deepEqual(entity('WebSite').inLanguage, LANGUAGES);
+    assert.equal(entity('WebPage').inLanguage, lang);
+    assert.equal(entity('Service').provider['@id'], entity('Person')['@id']);
+    assert.equal(entity('Service').areaServed.name, INFO[lang].city);
+    assert.ok(html.includes(entity('Service').description));
+    assert.deepEqual(entity('Person').sameAs, [INSTAGRAM]);
+    for (const [, ref] of html.matchAll(/(?:src|href)="([^"]*assets\/[^"]+)"/g)) {
+      const path = new URL(ref, url).href;
+      assert.ok(path.startsWith(SITE) && files.has(path.slice(SITE.length)), path);
+    }
+    assert.doesNotMatch(html, /\[\[\w+\]\]|\.mp3|<script[^>]+src="https?:|<link rel="(?:preload|stylesheet)"[^>]+href="https?:/);
   }
-  assert.match(read('public/robots.txt'), /Sitemap:\s+https:\/\/hofda\.github\.io\/rio-abierto-page-katrin\/sitemap\.xml/);
-  assert.match(read('public/sitemap.xml'), /hreflang="de"[\s\S]*hreflang="it"[\s\S]*hreflang="en"/);
-  assert.match(read('public/llms.txt'), /Katrin Unterhofer[\s\S]*Río Abierto[\s\S]*Bozen \/ Bolzano/);
-  assert.deepEqual(BROWSER_CREDITS, CREDITS, 'lazy browser credits stay in sync with score files');
+  for (const file of [summary, files.get('index.html'), ...LANGUAGES.map(code => files.get(code + '/index.html'))]) {
+    assert.doesNotMatch(file, /kontakt@katrin-unterhofer|knowsLanguage|SportsActivityLocation|GeoCoordinates/);
+  }
+  assert.equal(files.has('privacy.html'), Boolean(CONTACT_INFO.address && CONTACT_INFO.email));
+  assert.match(readFileSync(new URL('../public/robots.txt', import.meta.url), 'utf8'), /Sitemap:.*sitemap.xml/);
+  assert.deepEqual(BROWSER_CREDITS, CREDITS);
 });

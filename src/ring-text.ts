@@ -47,8 +47,13 @@ export class RingText {
     this.layer = layer;
     this.status = status;
     // Words have to be measured again when the page or its fonts change.
-    new ResizeObserver(() => this.draw?.()).observe(svg);
-    void document.fonts?.ready.then(() => this.draw?.());
+    let width = svg.getBoundingClientRect().width;
+    new ResizeObserver(([entry]) => {
+      if (width === entry.contentRect.width) return;
+      width = entry.contentRect.width;
+      this.draw?.();
+    }).observe(svg);
+    document.fonts.addEventListener('loadingdone', () => this.draw?.());
   }
 
   /** Every picture on the ring gets its word on the record beside it. Together they are one button. */
@@ -60,8 +65,16 @@ export class RingText {
       this.layer.replaceChildren(group);
       const size = this.svg.getBoundingClientRect().width || 1200;
       let font = Math.max(57, Math.min(74, 18.5 * 1200 / size));
-      const lengths = words.map(({ text }) => this.measure(group, text, 'ring-word-text', font));
-      font *= Math.min(1, 340 / Math.max(...lengths));
+      // Measure all five words together, with a single layout pass.
+      const samples = words.map(({ text }) => {
+        const sample = shape('text', { class: 'ring-word-text', 'font-size': font });
+        sample.textContent = text;
+        return sample;
+      });
+      group.append(...samples);
+      const longest = Math.max(...samples.map(sample => sample.getComputedTextLength()));
+      group.replaceChildren();
+      font *= Math.min(1, 340 / longest);
       const half = Math.PI / words.length;
       words.forEach(({ text, turn, ink }, index) => {
         const middle = turn * 2 * Math.PI, side = Math.sin(middle) > .5 ? 'bottom' : 'top';

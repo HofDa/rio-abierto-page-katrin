@@ -18,6 +18,7 @@ import {
 import { FEELINGS } from './feelings';
 import { detectInitialLang } from './lang';
 import { CREDITS } from './records.ts';
+import { INFO, INSTAGRAM, LANGUAGES, canonical, structuredData } from './site';
 import { RingText } from './ring-text';
 import type { SideB } from './side-b';
 import { Turntable } from './turntable';
@@ -40,6 +41,9 @@ function el<K extends keyof HTMLElementTagNameMap>(
 
 /** Where the visitor is: a page, one of its cards, and the feeling they have just named. */
 interface Place { track: TrackId; card: number; felt?: number }
+
+const FIRST_VISIT = '#first-session';
+const ROOT = new URL(document.documentElement.dataset.root ?? './', location.href);
 
 /** Cards turn by themselves after there was time to read them, and wait longer once a hand has turned one. */
 const READING_MS = 4200;
@@ -103,13 +107,14 @@ class RioAbiertoTurntableApp {
   private soundBtn = document.getElementById('sound-toggle-btn') as HTMLButtonElement;
   private brandBtn = document.getElementById('brand-home-btn') as HTMLButtonElement;
 
-  private langButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.lang-btn'));
+  private langButtons = Array.from(document.querySelectorAll<HTMLAnchorElement>('.lang-btn'));
+  private visit = document.querySelector<HTMLDialogElement>('#visit')!;
+  private visitBtn = document.querySelector<HTMLButtonElement>('#first-visit')!;
 
   private channelButtons = new Map<TrackId, HTMLButtonElement>();
   private cards: Cards;
   private sideB?: SideB;
   private sideBLoading?: Promise<SideB>;
-  private warmed = false;
   private chapterEl = el('p', 'disc-chapter');
   private dotsEl = el('span', 'card-dots');
   private backBtn = el('button', 'card-arrow', '‹');
@@ -167,7 +172,10 @@ class RioAbiertoTurntableApp {
     this.cards = new Cards(this.discContentEl, (direction) =>
       this.asking ? undefined : this.stepTo(this.neighbour(direction), direction));
 
-    this.buildMixerChannels();
+    // Resolve the icon before changing the directory with history.replaceState.
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!;
+    icon.href = new URL(icon.href).pathname;
+    this.bindMixerChannels();
     this.buildSteps();
     this.bindControls();
     this.bindGestures();
@@ -185,29 +193,11 @@ class RioAbiertoTurntableApp {
     this.syncLanguageUI();
     this.syncPlayUI();
     this.syncSoundUI(this.groove.isSoundActive(), this.groove.isSoundArmed());
+    if (location.hash === FIRST_VISIT) this.visit.showModal();
     this.applyTrack(this.at.track, false, false);
     this.showCard();
 
     this.engine.start();
-
-    // Wait for real user intent before fetching MP3 audio so initial page load stays tiny and instant.
-    const warm = () => this.warmMedia();
-    for (const type of ['pointerdown', 'keydown'] as const) {
-      window.addEventListener(type, warm, { once: true, capture: true, passive: true });
-    }
-    this.channelsEl.addEventListener('pointerenter', warm, { once: true });
-    this.playBtn.addEventListener('pointerenter', warm, { once: true });
-    if (PHOTO) {
-      const loadPhoto = () => { new Image().src = PHOTO; };
-      if (document.readyState === 'complete') loadPhoto();
-      else window.addEventListener('load', loadPhoto, { once: true });
-    }
-  }
-
-  private warmMedia(): void {
-    if (this.warmed) return;
-    this.warmed = true;
-    void this.groove.preload();
   }
 
   /** Load the hidden Side B mixer UI on demand so it costs nothing on initial page load. */
@@ -240,25 +230,10 @@ class RioAbiertoTurntableApp {
     return TRACKS.find((t) => t.id === id) ?? TRACKS[0];
   }
 
-  private buildMixerChannels(): void {
+  private bindMixerChannels(): void {
     TRACKS.forEach((track) => {
-      const btn = el('button', 'mixer-btn');
-      btn.type = 'button';
-      btn.role = 'tab';
-      btn.id = `track-${track.id}`;
-      btn.setAttribute('aria-controls', this.discContentEl.id);
-      btn.setAttribute('aria-keyshortcuts', String(Number(track.number)));
-      btn.dataset.track = track.id;
-      const ch = el('span', 'btn-ch', track.number);
-      ch.setAttribute('aria-hidden', 'true');
-      const label = el('span', 'btn-label', CONTENT[this.lang][track.id].navLabel);
-      btn.append(ch, label);
-
-      btn.addEventListener('click', () => {
-        this.selectTrack(track.id);
-      });
-
-      this.channelsEl.appendChild(btn);
+      const btn = document.getElementById('track-' + track.id) as HTMLButtonElement;
+      btn.addEventListener('click', () => this.selectTrack(track.id));
       this.channelButtons.set(track.id, btn);
     });
   }
@@ -301,8 +276,23 @@ class RioAbiertoTurntableApp {
       }
     });
 
+    this.visitBtn.addEventListener('click', () => this.openVisit());
+    this.visit.addEventListener('close', () => {
+      if (location.hash !== FIRST_VISIT) return;
+      if (history.state?.visit) history.back();
+      else this.syncUrl(false);
+    });
+    this.visit.addEventListener('click', (event) => {
+      if (event.target !== this.visit) return;
+      const rect = this.visit.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right
+        || event.clientY < rect.top || event.clientY > rect.bottom) this.visit.close();
+    });
+
     this.langButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
         const nextLang = btn.dataset.lang as Lang | undefined;
         if (!nextLang || nextLang === this.lang) return;
         this.setLanguage(nextLang);
@@ -336,9 +326,21 @@ class RioAbiertoTurntableApp {
     this.crateOnBtn.addEventListener('click', () => this.changeRecord(1));
   }
 
+  private openVisit(): void {
+    this.visit.showModal();
+    this.syncUrl(true);
+  }
+
   /** Browser Back and Forward follow visited tracks, and direct hashes open straight to that page. */
   private bindHistory(): void {
     const syncFromLocation = () => {
+      const lang = detectInitialLang();
+      if (lang !== this.lang) this.setLanguage(lang, false);
+      if (location.hash === FIRST_VISIT) {
+        if (!this.visit.open) this.visit.showModal();
+        return;
+      }
+      if (this.visit.open) this.visit.close();
       const target = detectInitialTrack();
       if (!target) {
         if (!this.asking) this.reask(false);
@@ -359,12 +361,16 @@ class RioAbiertoTurntableApp {
   private syncUrl(push: boolean): void {
     try {
       const url = new URL(window.location.href);
-      url.searchParams.set('lang', this.lang);
-      url.hash = this.asking ? '' : this.at.track;
+      url.searchParams.delete('lang');
+      url.pathname = ROOT.pathname + this.lang + '/';
+      url.hash = this.visit.open ? FIRST_VISIT : this.asking ? '' : this.at.track;
+      for (const link of this.langButtons) {
+        link.href = ROOT.pathname + link.dataset.lang + '/' + url.search + url.hash;
+      }
       const next = `${url.pathname}${url.search}${url.hash}`;
       const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
       if (next === current) return;
-      if (push) window.history.pushState({ track: this.at.track }, '', next);
+      if (push) window.history.pushState({ track: this.at.track, visit: this.visit.open }, '', next);
       else window.history.replaceState({ track: this.at.track }, '', next);
     } catch {
       // File or sandboxed origins may disallow history updates.
@@ -374,7 +380,7 @@ class RioAbiertoTurntableApp {
   private bindKeyboard(): void {
     window.addEventListener('keydown', (ev) => {
       const target = ev.target as HTMLElement | null;
-      if (ev.altKey || ev.metaKey || ev.ctrlKey || target?.matches('input, textarea, [contenteditable]')) return;
+      if (this.visit.open || ev.altKey || ev.metaKey || ev.ctrlKey || target?.matches('input, textarea, [contenteditable]')) return;
 
       if (this.channelsEl.contains(target) && (ev.key === 'Home' || ev.key === 'End')) {
         ev.preventDefault();
@@ -451,13 +457,13 @@ class RioAbiertoTurntableApp {
     this.shortcutsBtn.setAttribute('aria-expanded', String(open));
   }
 
-  private setLanguage(next: Lang): void {
+  private setLanguage(next: Lang, updateUrl = true): void {
     this.lang = next;
     this.groove.playDetentClick(1.18);
     this.syncLanguageUI();
     this.showCard();
     this.updateCredit();
-    this.syncUrl(false);
+    if (updateUrl) this.syncUrl(false);
   }
 
   private togglePlaying(): void {
@@ -560,7 +566,6 @@ class RioAbiertoTurntableApp {
     const { arrivalQuestion, arrivalWords, arrivalReplies, arrivalHint } = UI_STRINGS[this.lang];
     const words = FEELINGS.map(({ turn, ink }, i) => ({ text: arrivalWords[i], turn, ink }));
     this.ringText.ask(arrivalQuestion, words, (index) => {
-      if (index >= 0) this.warmMedia();
       this.engine.lean(index);
       // The picture under the hand already tells what will follow.
       const hint = this.discContentEl.querySelector('.ask-hint');
@@ -660,8 +665,33 @@ class RioAbiertoTurntableApp {
     const ui = UI_STRINGS[this.lang];
     this.syncDocumentMeta();
 
+    // Keep an in-place language change equivalent to opening its URL directly.
+    const info = INFO[this.lang];
+    document.querySelector<HTMLLinkElement>('link[rel="canonical"]')!.href = canonical(this.lang);
+    const setMeta = (key: string, value: string) => {
+      document.querySelector<HTMLMetaElement>(`meta[property="${key}"],meta[name="${key}"]`)!.content = value;
+    };
+    setMeta('og:url', canonical(this.lang));
+    setMeta('og:locale', info.locale);
+    const other = LANGUAGES.filter(lang => lang !== this.lang);
+    document.querySelectorAll<HTMLMetaElement>('meta[property="og:locale:alternate"]').forEach((meta, i) => {
+      meta.content = INFO[other[i]].locale;
+    });
+    for (const network of ['og', 'twitter']) {
+      setMeta(network + ':title', ui.htmlTitle);
+      setMeta(network + ':description', ui.metaDescription);
+      setMeta(network + ':image:alt', info.image);
+    }
+    document.querySelector('script[type="application/ld+json"]')!.textContent = JSON.stringify(structuredData(this.lang));
+    const copy = { ...info, firstSession: ui.firstSession, instagramLink: ui.instagramLink };
+    this.visit.querySelectorAll<HTMLElement>('[data-copy]').forEach(node => {
+      node.textContent = copy[node.dataset.copy as keyof typeof copy];
+    });
+    this.visit.querySelector('.visit-close')!.setAttribute('aria-label', info.close);
+    this.visitBtn.firstElementChild!.textContent = ui.firstSession;
+    document.getElementById('turntable-svg')!.setAttribute('aria-label', info.image);
     this.brandSubEl.textContent = ui.mixerBrandSub;
-    this.brandBtn.setAttribute('aria-label', `${CONTACT_INFO.name} — ${CONTENT[this.lang].home.navLabel}`);
+    this.brandBtn.setAttribute('aria-label', `${CONTACT_INFO.name} · ${info.name} · ${CONTENT[this.lang].home.navLabel}`);
     this.syncHint();
     this.checkinLabelEl.textContent = ui.checkIn;
     this.checkinBtn.setAttribute('aria-label', ui.checkIn);
@@ -683,7 +713,8 @@ class RioAbiertoTurntableApp {
     this.langButtons.forEach((btn) => {
       const isActive = btn.dataset.lang === this.lang;
       btn.classList.toggle('is-active', isActive);
-      btn.setAttribute('aria-pressed', String(isActive));
+      if (isActive) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
     });
 
     TRACKS.forEach((track) => {
@@ -804,7 +835,7 @@ class RioAbiertoTurntableApp {
   /** The cards of a page follow each other with the music, unless somebody is busy with one of them. */
   private loop(): void {
     const { track, card } = this.at, disc = this.discContentEl;
-    if (this.asking || this.flipped || performance.now() < this.due || track === 'contact' || this.cards.busy) return;
+    if (this.asking || this.flipped || this.visit.open || performance.now() < this.due || track === 'contact' || this.cards.busy) return;
     if (disc.querySelector(':focus-visible') || (matchMedia('(hover: hover)').matches && disc.matches(':hover'))) return;
     this.cards.turn(1, this.stepTo({ ...this.at, card: (card + 1) % this.cardsOf(this.at).length }, 1, false));
   }
@@ -871,8 +902,8 @@ class RioAbiertoTurntableApp {
     this.songCreditEl.replaceChildren(
       link(title, source, `${title} (${excerpt})`), ` ${artist} · `, link(licence, licenceUrl, licenceUrl),
     );
-    if (CONTACT_INFO.address) {
-      this.songCreditEl.append(' · ', link(legal, `./privacy.html?lang=${this.lang}`, legal));
+    if (CONTACT_INFO.address && CONTACT_INFO.email) {
+      this.songCreditEl.append(' · ', link(legal, `${ROOT.pathname}privacy.html?lang=${this.lang}`, legal));
     }
   }
 
@@ -886,7 +917,7 @@ class RioAbiertoTurntableApp {
   private buildQuestion(): HTMLElement {
     const ui = UI_STRINGS[this.lang], card = el('div', 'card');
     card.append(
-      el('h1', 'card-title', ui.arrivalQuestion),
+      el('h2', 'card-title', ui.arrivalQuestion),
       el('p', 'card-text ask-hint', ui.arrivalHint),
       this.goButton('card-link', `${ui.arrivalSkip} →`, 'home'),
     );
@@ -902,45 +933,27 @@ class RioAbiertoTurntableApp {
       picture.draggable = false;
       card.append(picture);
     }
-    if (title) card.append(el('h1', 'card-title' + voice, title));
+    if (title) card.append(el('h2', 'card-title' + voice, title));
     if (lead) card.append(el('p', 'card-lead' + voice, lead));
     if (text) card.append(el('p', 'card-text', text));
     if (go) card.append(this.goButton('card-go', go.label, go.to));
-    if (contact === 'write') card.append(...this.buildWrite());
-    if (contact === 'address') card.append(...this.buildAddress());
+    if (contact === 'write') {
+      const instagram = el('a', 'card-go', 'Instagram ↗');
+      instagram.href = INSTAGRAM;
+      instagram.target = '_blank';
+      instagram.rel = 'noopener noreferrer';
+      instagram.setAttribute('aria-label', UI_STRINGS[this.lang].instagramLink);
+      card.append(instagram, el('p', 'card-handle', '@' + CONTACT_INFO.instagram));
+    }
+    if (contact === 'first') {
+      const first = el('button', 'card-go', UI_STRINGS[this.lang].firstSession);
+      first.type = 'button';
+      first.setAttribute('aria-haspopup', 'dialog');
+      first.setAttribute('aria-controls', this.visit.id);
+      first.addEventListener('click', () => this.openVisit());
+      card.append(first);
+    }
     return card;
-  }
-
-  private buildWrite(): HTMLElement[] {
-    const mail = el('a', 'card-go', UI_STRINGS[this.lang].writeEmail);
-    mail.href = `mailto:${CONTACT_INFO.email}?subject=Rio%20Abierto%20—%20${encodeURIComponent(CONTACT_INFO.name)}`;
-
-    const instagram = el('a', 'card-link');
-    instagram.href = `https://www.instagram.com/${CONTACT_INFO.instagram}/`;
-    instagram.target = '_blank';
-    instagram.rel = 'noopener';
-    instagram.setAttribute('aria-label', `Instagram: @${CONTACT_INFO.instagram}`);
-    instagram.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">
-      <rect x="1.5" y="1.5" width="13" height="13" rx="3.8" /><circle cx="8" cy="8" r="3.1" />
-      <circle class="dot" cx="11.7" cy="4.3" r=".9" /></svg>`;
-    instagram.append(`@${CONTACT_INFO.instagram}`);
-    return [mail, instagram];
-  }
-
-  private buildAddress(): HTMLElement[] {
-    const ui = UI_STRINGS[this.lang];
-    const copy = el('button', 'card-link', ui.copyEmail);
-    copy.type = 'button';
-    copy.addEventListener('click', () => {
-      this.groove.playDetentClick(1.2);
-      void navigator.clipboard?.writeText(CONTACT_INFO.email).catch(() => undefined);
-      copy.textContent = ui.copiedEmail;
-      window.setTimeout(() => { copy.textContent = ui.copyEmail; }, 1600);
-    });
-    // A narrow label may break the address after the @.
-    const address = el('p', 'card-text card-address'), [name, place] = CONTACT_INFO.email.split('@');
-    address.append(`${name}@`, el('wbr'), place);
-    return [address, copy];
   }
 }
 

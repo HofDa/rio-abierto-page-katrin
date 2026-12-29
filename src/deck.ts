@@ -59,7 +59,8 @@ function playhead({ time, position, from, rate, hold }: Stroke, now: number) {
 export class Deck {
   private ctx?: AudioContext;
   private out?: AudioNode;
-  private files = new Map<RecordId, Download>();
+  private request?: AbortController;
+  private current?: RecordId;
   private changes = 0;
   private record?: Sides;
   private groove?: Sound;
@@ -78,12 +79,16 @@ export class Deck {
   }
 
   private fetch(track: RecordId): Download {
-    const known = this.files.get(track);
-    if (known) return known;
+    const request = new AbortController();
+    this.request = request;
     let open!: (sides: Promise<Sides>) => void;
-    const opening = new Promise<Sides>(resolve => { open = resolve; });
+    let fail!: (error: unknown) => void;
+    const opening = new Promise<Sides>((resolve, reject) => {
+      open = resolve;
+      fail = reject;
+    });
     const read = async () => {
-      const response = await fetch(new URL(`../assets/records/${track}.mp3`, import.meta.url));
+      const response = await fetch(new URL(`../assets/records/${track}.mp3`, import.meta.url), { signal: request.signal });
       if (!response.ok || !response.body) throw new Error(response.statusText);
       const reader = response.body.getReader();
       const parts: BlobPart[] = [];
@@ -102,15 +107,9 @@ export class Deck {
       }
     };
     const whole = read();
-    whole.catch(error => {
-      // Try again next time after a lost connection.
-      this.files.delete(track);
-      open(Promise.reject(error));
-    });
+    whole.catch(fail);
     opening.catch(() => undefined);
-    const file = { opening, whole };
-    this.files.set(track, file);
-    return file;
+    return { opening, whole };
   }
 
   /** Decoding offline needs no user gesture, so even the first grab can be heard. */
@@ -142,9 +141,11 @@ export class Deck {
   }
 
   /** Change the record. Tells when its opening can be heard, and again when all of it is there. */
-  async load(track: RecordId, heard: () => void): Promise<boolean> {
-    const change = ++this.changes;
-    this.record = undefined;
+  async load(track: RecordId, heard: () => void, failed?: () => void): Promise<boolean> {
+    if (track === this.current) return this.ready;
+    this.unload();
+    this.current = track;
+    const change = this.changes;
     const { opening, whole } = this.fetch(track);
     const put = (record?: Sides) => {
       if (change !== this.changes) return false;
@@ -157,19 +158,26 @@ export class Deck {
     try {
       if (!put(await opening.catch(() => undefined))) return false;
       const data = await whole;
-      // Decoding takes the data away, so keep the original for the next visit.
-      return change === this.changes && put(await this.decode(data.slice(0)));
+      return change === this.changes && put(await this.decode(data));
     } catch {
-      // Without a connection the river keeps flowing in silence.
+      if (change === this.changes) {
+        this.current = undefined;
+        this.record = undefined;
+        failed?.();
+      }
       return false;
+    } finally {
+      if (change === this.changes) this.request = undefined;
     }
   }
 
-  /** Bring the other records closer, one after the other, so that changing them is quick. */
-  async fetchAll(tracks: RecordId[]) {
-    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
-    if (connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? '')) return;
-    for (const track of tracks) await this.fetch(track).whole.catch(() => undefined);
+  /** Release decoded audio and cancel stale work. HTTP caching handles return visits. */
+  unload() {
+    this.changes++;
+    this.request?.abort();
+    this.request = undefined;
+    this.current = undefined;
+    this.record = undefined;
   }
 
   /** A few beats cut out of the record. Its end already sounds like what comes before its beginning. */

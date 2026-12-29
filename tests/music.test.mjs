@@ -161,7 +161,7 @@ function audibleEngine(t) {
       play: (note, at) => played.push({ ...note, at }), setBrightness() {}, setAudible() {}, fadeVoices() {}, click() {}, rest() {},
     },
     deck: {
-      ready: true, load: async () => true, fetchAll() {}, move() {}, brake() {}, setRate(rate) { this.rate = rate; },
+      ready: true, load: async () => true, unload() {}, move() {}, brake() {}, setRate(rate) { this.rate = rate; },
       stop() { needle.push(['stop']); },
       play(cut, position, rate, at) { this.rate = rate; needle.push(['play', position, rate, at]); },
     },
@@ -347,4 +347,57 @@ test('small speakers without any depth still play the low drum', () => {
     for (let i = 0; i < rest.length; i++) rest[i] -= low += part * (rest[i] - low);
   }
   assert.ok(Math.max(...rest.map(Math.abs)) > .25);
+});
+
+test('silent navigation skips audio and rapid changes only load the final selection', async () => {
+  const engine = new SynchronizedGrooveEngine();
+  const loads = [];
+  engine.deck.load = async id => { loads.push(id); return true; };
+  engine.setTrack('contact');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(loads, []);
+  engine.soundOn = true;
+  engine.setTrack('method');
+  engine.setTrack('sessions');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(loads, ['sessions']);
+});
+
+test('a failed download clears the loading indicator and releases the record for retry', async t => {
+  const engine = new SynchronizedGrooveEngine();
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    engine.soundOn = true;
+    assert.ok(engine.isLoading());
+    await engine.loadSelected();
+    assert.equal(fetch.mock.callCount(), attempt);
+    assert.equal(engine.isLoading(), false);
+    assert.equal(engine.soundOn, false);
+    assert.equal(engine.deck.ready, false);
+  }
+});
+
+test('switching records cancels an incomplete stream even after the opening has played', async t => {
+  const { Deck } = await import('../src/deck.ts');
+  const deck = new Deck();
+  const heard = [];
+  let signal;
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    signal = options.signal;
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(150000));
+        signal.addEventListener('abort', () => controller.error(new Error('aborted')));
+      },
+    }));
+  });
+  deck.decode = async () => ({ forward: {} });
+  const done = deck.load('home', () => {
+    heard.push('home');
+    deck.unload();
+  });
+  assert.equal(await done, false);
+  assert.ok(signal.aborted);
+  assert.deepEqual(heard, ['home']);
+  assert.equal(deck.ready, false);
 });

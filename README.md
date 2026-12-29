@@ -4,17 +4,29 @@
 
 Created in [T3 Code](https://t3.codes).
 
+## First sessions and search
+
+The opening screen, Sessions and Contact all lead to Katrin's existing Instagram profile. Set the account
+in `CONTACT_INFO.instagram` in `src/data/content.ts`. Visitors can also open the first-session details directly
+at `de/#first-session`, `it/#first-session` or `en/#first-session` under the site URL. These links work in a bio or QR code.
+No analytics are installed.
+
+Edit `INFO` in `src/site.ts` in all three languages when the meeting time, venue or price is confirmed.
+Page titles and descriptions live in `UI_STRINGS` in `src/data/content.ts`. Run `npm test` and `npm run build`
+to check and generate the localized HTML, structured data, `sitemap.xml` and `llms.txt`. If the site moves,
+update `SITE` in `src/site.ts` and the sitemap URL in `public/robots.txt`.
+
 ## What is still to come
 
-These places are ready and stay hidden until there is something to put into them:
+These optional features stay hidden until their content is available.
 
-- **Katrin's photo:** save it as `assets/katrin.jpg`, square, 1200 × 1200 pixels and below 300 KB, with the face in the
+- Save **Katrin's photo** as `assets/katrin.jpg`, square, 1200 × 1200 pixels and below 300 KB, with the face in the
   middle. It then opens the page "Katrin" and fills the whole label.
-- **Voices from the group:** add them to `VOICES` in `src/data/content.ts`, in all three languages. Up to 100 letters fit
+- Add **voices from the group** to `VOICES` in `src/data/content.ts`, in all three languages. Up to 100 letters fit
   well. Only use real sentences, with the permission of those who said them.
-- **Legal page:** fill in `address` (and `vatNumber`, if there is one) in `CONTACT_INFO` in the same file. The page is then
-  built and linked below the record. Its text is in `src/data/privacy.ts`. Katrin should have it checked first.
-- **Email:** the one in `CONTACT_INFO` is a placeholder.
+- To enable the **legal page**, fill in both `address` and `email` (and `vatNumber`, if there is one) in
+  `CONTACT_INFO` in the same file. The build will include the page and link it below the record.
+  Katrin should check the text in `src/data/privacy.ts` before publication.
 
 `public/preview.jpg` is the picture that appears when somebody shares the page. The fonts are in `assets/fonts` with
 their licence, so the page loads nothing from other companies.

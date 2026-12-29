@@ -50,9 +50,9 @@ export class Cards {
   show(card: HTMLElement): void {
     this.hand = undefined;
     this.disc.querySelectorAll('.card').forEach((old) => old.remove());
+    if (this.current) card.classList.add('is-appearing');
     this.current = card;
     this.place(card);
-    card.classList.add('is-appearing');
   }
 
   turn(direction: Direction, step = this.next(direction)): void {

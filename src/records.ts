@@ -30,7 +30,7 @@ export const RECORDS: Record<RecordId, Cut> = {
   rock: new Cut(rock),
 };
 
-/** Fetched behind the first record. The others are only loaded when somebody puts them on. */
+/** The five records associated with navigation pages. */
 export const PAGE_RECORDS: TrackId[] = ['home', 'method', 'about', 'sessions', 'contact'];
 
 export const CREDITS: Record<RecordId, Credit> = Object.fromEntries(

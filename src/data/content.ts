@@ -27,7 +27,7 @@ export interface Card {
   text?: string;
   go?: { label: string; to: TrackId };
   /** The ways to reach Katrin. */
-  contact?: 'write' | 'address';
+  contact?: 'write' | 'first';
 }
 
 export interface TrackContent {
@@ -44,9 +44,8 @@ export interface UiStrings {
   soundLabel: string;
   /** The recordings are cut to length, which their licences ask us to say. */
   excerpt: string;
-  copyEmail: string;
-  copiedEmail: string;
-  writeEmail: string;
+  firstSession: string;
+  instagramLink: string;
   hintKeys: string;
   hintRiver: string;
   arrivalQuestion: string;
@@ -100,10 +99,10 @@ export interface TrackMeta extends RecordMeta {
 
 export const CONTACT_INFO = {
   name: 'Katrin Unterhofer',
-  // A placeholder until Katrin has decided on an address.
-  email: 'kontakt@katrin-unterhofer.it',
+  // Leave blank until Katrin has confirmed her public email address.
+  email: '',
   instagram: 'unterhoferkatrin',
-  /** Street, postcode and town. The legal page is built and linked once this is filled in. */
+  /** Street, postcode and town. The legal page needs both the address and email. */
   address: '',
   /** Partita IVA, if there is one. */
   vatNumber: '',
@@ -183,16 +182,15 @@ export const CRATE: RecordMeta[] = [
 
 export const UI_STRINGS: Record<Lang, UiStrings> = {
   de: {
-    htmlTitle: 'Katrin Unterhofer — Zertifizierte Rio Abierto Trainerin',
-    metaDescription: 'Katrin Unterhofer — Zertifizierte Río Abierto Trainerin in Bozen, Südtirol. Wöchentliche Gruppen, Workshops & Retreats mit Bewegung, Musik, Atem und Präsenz (DE · IT · EN).',
-    mixerBrandSub: 'RÍO ABIERTO · SÜDTIROL',
+    htmlTitle: 'Río Abierto in Bozen – Bewegung mit Katrin Unterhofer',
+    metaDescription: 'Jede Woche in Bozen, Südtirol. Entdecke Río Abierto mit Katrin Unterhofer, zertifizierter Trainerin für Bewegung im Kreis. Frag nach dem nächsten Termin.',
+    mixerBrandSub: 'RÍO ABIERTO · BOZEN',
     playLabel: 'Drehen',
     pauseLabel: 'Pause',
     soundLabel: 'Klang',
     excerpt: 'Ausschnitt',
-    copyEmail: 'Kopieren',
-    copiedEmail: 'Kopiert',
-    writeEmail: 'E-Mail schreiben',
+    firstSession: 'Erste Stunde',
+    instagramLink: 'Auf Instagram fragen',
     hintKeys: 'Dreh die Platte mit der Hand',
     hintRiver: 'Berühre das Wasser · spiel den Kreis',
     arrivalQuestion: 'Wie fühlst du dich heute?',
@@ -235,16 +233,15 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     shortcuts: '1–5 Seiten · ← → Karten, auf der B-Seite Platten · Leertaste Pause · M Klang · B Mischpult · L Sprache',
   },
   it: {
-    htmlTitle: 'Katrin Unterhofer — Istruttrice Certificata Rio Abierto',
-    metaDescription: 'Katrin Unterhofer — Istruttrice certificata Río Abierto a Bolzano, Alto Adige. Incontri settimanali, laboratori e ritiri con movimento, musica, respiro e presenza (DE · IT · EN).',
-    mixerBrandSub: 'RÍO ABIERTO · ALTO ADIGE',
+    htmlTitle: 'Río Abierto a Bolzano – Movimento con Katrin Unterhofer',
+    metaDescription: 'Un incontro di Río Abierto ogni settimana a Bolzano, in Alto Adige. Scopri il movimento in cerchio con Katrin Unterhofer e chiedi la prossima data.',
+    mixerBrandSub: 'RÍO ABIERTO · BOLZANO',
     playLabel: 'Avvia',
     pauseLabel: 'Pausa',
     soundLabel: 'Suono',
     excerpt: 'estratto',
-    copyEmail: 'Copia',
-    copiedEmail: 'Copiata',
-    writeEmail: 'Scrivi e-mail',
+    firstSession: 'Primo incontro',
+    instagramLink: 'Chiedi su Instagram',
     hintKeys: 'Gira il disco con la mano',
     hintRiver: 'Tocca l’acqua · suona il cerchio',
     arrivalQuestion: 'Cosa senti oggi?',
@@ -287,16 +284,15 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     shortcuts: '1–5 pagine · ← → schede, sul lato B dischi · Spazio pausa · M suono · B mixer · L lingua',
   },
   en: {
-    htmlTitle: 'Katrin Unterhofer — Certified Rio Abierto Trainer',
-    metaDescription: 'Katrin Unterhofer — Certified Río Abierto trainer in Bolzano, South Tyrol. Weekly group sessions, workshops, and retreats with movement, music, breath, and presence (DE · IT · EN).',
-    mixerBrandSub: 'RÍO ABIERTO · SOUTH TYROL',
+    htmlTitle: 'Río Abierto in Bolzano – Movement with Katrin Unterhofer',
+    metaDescription: 'Join a weekly Río Abierto movement group in Bolzano, South Tyrol, with certified trainer Katrin Unterhofer. Find out what to expect and ask about the next session.',
+    mixerBrandSub: 'RÍO ABIERTO · BOLZANO',
     playLabel: 'Spin',
     pauseLabel: 'Pause',
     soundLabel: 'Sound',
     excerpt: 'excerpt',
-    copyEmail: 'Copy',
-    copiedEmail: 'Copied',
-    writeEmail: 'Send Email',
+    firstSession: 'First session',
+    instagramLink: 'Ask on Instagram',
     hintKeys: 'Turn the record by hand',
     hintRiver: 'Touch the water · play the circle',
     arrivalQuestion: 'How do you feel today?',
@@ -345,7 +341,7 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
     home: {
       navLabel: 'Start',
       cards: [
-        { title: 'Katrin Unterhofer', text: 'Zertifizierte Rio Abierto Trainerin in Bozen' },
+        { title: 'Katrin Unterhofer', text: 'Zertifizierte Río Abierto Trainerin in Bozen' },
         { lead: 'Bewegung, Musik und bewusste Präsenz in einem lebendigen Kreis.' },
         {
           lead: 'Spüre neue Kraft und deinen eigenen Fluss.',
@@ -373,7 +369,7 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
     sessions: {
       navLabel: 'Kurse',
       cards: [
-        { title: 'Jede Woche', text: 'Unsere Gruppe trifft sich in Bozen.' },
+        { title: 'Jede Woche', text: 'Unsere Gruppe trifft sich in Bozen.', contact: 'first' },
         {
           title: 'Zum Kennenlernen',
           text: 'Neue Gesichter sind herzlich willkommen.',
@@ -386,7 +382,7 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
       navLabel: 'Kontakt',
       cards: [
         { title: 'Schreib mir', contact: 'write' },
-        { lead: 'Ich freue mich über deine Nachricht.', contact: 'address' },
+        { lead: 'Wann ist der nächste Termin?', contact: 'first' },
       ],
     },
   },
@@ -394,7 +390,7 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
     home: {
       navLabel: 'Inizio',
       cards: [
-        { title: 'Katrin Unterhofer', text: 'Istruttrice certificata Rio Abierto a Bolzano' },
+        { title: 'Katrin Unterhofer', text: 'Istruttrice certificata Río Abierto a Bolzano' },
         { lead: 'Movimento, musica e presenza consapevole in un cerchio vivo.' },
         {
           lead: 'Ritrova energia e il tuo flusso naturale.',
@@ -422,7 +418,7 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
     sessions: {
       navLabel: 'Incontri',
       cards: [
-        { title: 'Ogni settimana', text: 'Il nostro gruppo si incontra a Bolzano.' },
+        { title: 'Ogni settimana', text: 'Il nostro gruppo si incontra a Bolzano.', contact: 'first' },
         {
           title: 'Una prova',
           text: 'Volti nuovi sono sempre benvenuti.',
@@ -435,7 +431,7 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
       navLabel: 'Contatti',
       cards: [
         { title: 'Scrivimi', contact: 'write' },
-        { lead: 'Un tuo messaggio mi fa piacere.', contact: 'address' },
+        { lead: 'Quando ci vediamo?', contact: 'first' },
       ],
     },
   },
@@ -443,7 +439,7 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
     home: {
       navLabel: 'Home',
       cards: [
-        { title: 'Katrin Unterhofer', text: 'Certified Rio Abierto trainer in Bolzano' },
+        { title: 'Katrin Unterhofer', text: 'Certified Río Abierto trainer in Bolzano' },
         { lead: 'Movement, music and mindful presence in a living circle.' },
         {
           lead: 'Find new vitality and your own natural flow.',
@@ -471,7 +467,7 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
     sessions: {
       navLabel: 'Sessions',
       cards: [
-        { title: 'Every week', text: 'Our group meets in Bolzano.' },
+        { title: 'Every week', text: 'Our group meets in Bolzano.', contact: 'first' },
         { title: 'A first try', text: 'New faces are always welcome.', go: { label: 'Come and try', to: 'contact' } },
         { title: 'On request', text: 'Retreats, workshops and sessions', go: { label: 'Ask me', to: 'contact' } },
       ],
@@ -480,7 +476,7 @@ export const CONTENT: Record<Lang, Record<TrackId, TrackContent>> = {
       navLabel: 'Contact',
       cards: [
         { title: 'Write to me', contact: 'write' },
-        { lead: 'I would love to hear from you.', contact: 'address' },
+        { lead: 'When is the next session?', contact: 'first' },
       ],
     },
   },
