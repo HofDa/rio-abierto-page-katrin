@@ -88,6 +88,11 @@ a:focus-visible {
   color: var(--cream);
 }
 
+.deck-shell[data-side="b"] {
+  --size: min(100dvh - 156px, 100vw - 264px);
+  --middle: calc(50dvh + 4px);
+}
+
 .turntable-assembly {
   position: absolute;
   top: var(--middle);
@@ -847,85 +852,127 @@ a:focus-visible {
   fill: #ffe1a1;
 }
 
-/* Top arc of Side B: 3 tactile Hot Cue buttons tucked cleanly on the vinyl ring */
-.cue-bar {
+/* =========================================================
+   Side B DJ Console Below the Turntable:
+   Speed (Pitch ±16%) · Bank (I / II) · Hot Cues (1 2 3) · Reset
+   ========================================================= */
+.dj-console {
   position: absolute;
-  top: -31px;
+  bottom: 14px;
   left: 50%;
-  translate: -50%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
+  translate: -50% 0;
   z-index: 4;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgb(220 163 94 / 62%);
+  background: radial-gradient(circle at 50% 0%, rgb(62 22 39 / 95%), rgb(28 9 18 / 96%));
+  box-shadow:
+    inset 0 1px 0 rgb(255 240 205 / 20%),
+    0 0 0 3px rgb(48 14 12 / 34%),
+    0 6px 16px rgb(20 4 10 / 55%);
+  max-width: calc(100vw - 16px);
 }
 
-[data-side="b"] .cue-bar {
-  pointer-events: auto;
+[data-side="b"] .dj-console {
+  display: inline-flex;
 }
 
-.cue-btn {
-  width: 24px;
+.pitch-fader {
+  --pitch-pos: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 4px 2px 2px;
+  border-radius: 99px;
+  cursor: ew-resize;
+  touch-action: none;
+  outline: none;
+  user-select: none;
+}
+
+.pitch-fader:focus-visible {
+  box-shadow: 0 0 0 2px #fff3d0;
+}
+
+.pitch-track {
+  position: relative;
+  width: 88px;
+  height: 18px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, rgb(14 4 10 / 88%), rgb(38 14 26 / 88%));
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 72%);
+}
+
+.pitch-zero {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 50%;
+  width: 1.5px;
+  translate: -50% 0;
+  background: rgb(255 232 184 / 45%);
+  pointer-events: none;
+}
+
+.pitch-thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--pitch-pos);
+  translate: -50% -50%;
+  width: 13px;
   height: 24px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--cue) 62%, #dca35e);
-  background: rgb(32 10 21 / 92%);
-  color: color-mix(in srgb, var(--cue) 80%, #fff3d6);
-  font: 600 10.5px/1 var(--font-mono);
-  display: grid;
-  place-items: center;
-  box-shadow: 0 2px 6px rgb(16 4 10 / 55%);
-  transition: transform 0.12s ease, background 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
-}
-
-.cue-btn:hover {
-  transform: scale(1.08);
-}
-
-.cue-btn.is-set {
-  background: var(--cue);
-  border-color: #fff3d6;
-  color: #240c16;
-  box-shadow: 0 0 10px color-mix(in srgb, var(--cue) 75%, transparent), 0 2px 6px rgb(16 4 10 / 55%);
-}
-
-/* Bottom arc of Side B: Bank I / II toggle + conditional Reset pill */
-.mix-dock {
-  position: absolute;
-  bottom: -31px;
-  left: 50%;
-  translate: -50%;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  border-radius: 5px;
+  border: 1px solid #6f3a1c;
+  background: linear-gradient(180deg, #fff3cf 0%, #e7b160 55%, #b87432 100%);
+  box-shadow: inset 0 1px 0 #fffbe8, 0 2px 5px rgb(16 4 8 / 65%);
   pointer-events: none;
-  z-index: 4;
 }
 
-[data-side="b"] .mix-dock {
-  pointer-events: auto;
+.pitch-thumb::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 50%;
+  width: 1.5px;
+  translate: -50% 0;
+  background: #4b1d18;
+}
+
+.pitch-readout {
+  font: 600 10.5px/1 var(--font-mono);
+  letter-spacing: 0.03em;
+  color: rgb(255 241 214 / 78%);
+  min-width: 32px;
+  text-align: center;
+}
+
+.pitch-fader.is-bent .pitch-readout {
+  color: #ffd97d;
 }
 
 .bank-switch {
   display: inline-flex;
   padding: 2px;
   border-radius: 99px;
-  border: 1px solid rgb(220 163 94 / 62%);
-  background: rgb(32 10 21 / 94%);
-  box-shadow: 0 2px 8px rgb(16 4 10 / 55%);
+  border: 1px solid rgb(220 163 94 / 52%);
+  background: rgb(18 6 12 / 86%);
 }
 
 .bank-btn {
   position: relative;
-  min-width: 30px;
-  height: 22px;
+  min-width: 32px;
+  height: 24px;
   padding: 0 9px;
   border: 0;
   border-radius: 99px;
   background: transparent;
-  color: rgb(255 241 214 / 68%);
-  font: 600 10.5px/1 var(--font-mono);
+  color: rgb(255 241 214 / 72%);
+  font: 600 11px/1 var(--font-mono);
   letter-spacing: 0.06em;
   display: inline-flex;
   align-items: center;
@@ -956,17 +1003,48 @@ a:focus-visible {
   background: #2b0f1c;
 }
 
+.cue-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cue-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--cue) 62%, #dca35e);
+  background: rgb(20 6 13 / 92%);
+  color: color-mix(in srgb, var(--cue) 85%, #fff3d6);
+  font: 600 11px/1 var(--font-mono);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgb(16 4 10 / 45%);
+  transition: transform 0.12s ease, background 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+}
+
+.cue-btn:hover {
+  transform: scale(1.08);
+}
+
+.cue-btn.is-set {
+  background: var(--cue);
+  border-color: #fff3d6;
+  color: #240c16;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--cue) 75%, transparent), 0 2px 6px rgb(16 4 10 / 50%);
+}
+
 .mix-reset {
   padding: 6px 11px;
   border: 1px solid rgb(220 163 94 / 58%);
   border-radius: 99px;
-  background: rgb(36 12 24 / 94%);
+  background: rgb(46 15 29 / 94%);
   color: var(--cream);
   font: 500 10.5px/1 var(--font-mono);
   letter-spacing: 0.04em;
   white-space: nowrap;
   display: none;
-  box-shadow: 0 2px 8px rgb(16 4 10 / 55%);
   transition: background 0.2s ease;
 }
 
@@ -976,100 +1054,7 @@ a:focus-visible {
 }
 
 .mix-reset:hover {
-  background: rgb(64 22 38 / 96%);
-}
-
-/* =========================================================
-   Technics-Style Brass Pitch Fader (±16%, visible on Side B)
-   ========================================================= */
-.pitch-fader {
-  --pitch-pos: 50%;
-  position: absolute;
-  top: calc(var(--middle) - var(--corner-y) + 52px);
-  left: calc(50% - var(--corner-x) - 18px);
-  translate: -50% -50%;
-  z-index: 3;
-  display: none;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 9px 7px 7px;
-  border-radius: 20px;
-  border: 1px solid rgb(220 163 94 / 62%);
-  background: radial-gradient(circle at 35% 20%, rgb(68 24 42 / 94%), rgb(30 9 19 / 95%));
-  box-shadow:
-    inset 0 1px 0 rgb(255 240 205 / 20%),
-    0 0 0 3px rgb(48 14 12 / 34%),
-    0 4px 10px rgb(24 6 12 / 48%);
-  cursor: ns-resize;
-  touch-action: none;
-  outline: none;
-  user-select: none;
-}
-
-[data-side="b"] .pitch-fader {
-  display: flex;
-}
-
-.pitch-fader:focus-visible {
-  box-shadow: 0 0 0 2px #fff3d0, 0 4px 10px rgb(24 6 12 / 48%);
-}
-
-.pitch-track {
-  position: relative;
-  width: 18px;
-  height: 92px;
-  border-radius: 99px;
-  background: linear-gradient(180deg, rgb(14 4 10 / 85%), rgb(38 14 26 / 85%));
-  box-shadow: inset 0 1px 3px rgb(0 0 0 / 70%);
-}
-
-.pitch-zero {
-  position: absolute;
-  top: 50%;
-  left: 3px;
-  right: 3px;
-  height: 1.5px;
-  translate: 0 -50%;
-  background: rgb(255 232 184 / 45%);
-  pointer-events: none;
-}
-
-.pitch-thumb {
-  position: absolute;
-  left: 50%;
-  bottom: var(--pitch-pos);
-  translate: -50% 50%;
-  width: 24px;
-  height: 13px;
-  border-radius: 5px;
-  border: 1px solid #6f3a1c;
-  background: linear-gradient(180deg, #fff3cf 0%, #e7b160 55%, #b87432 100%);
-  box-shadow: inset 0 1px 0 #fffbe8, 0 2px 5px rgb(16 4 8 / 65%);
-  pointer-events: none;
-}
-
-.pitch-thumb::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 4px;
-  right: 4px;
-  height: 1.5px;
-  translate: 0 -50%;
-  background: #4b1d18;
-}
-
-.pitch-readout {
-  font: 600 9.5px/1 var(--font-mono);
-  letter-spacing: 0.03em;
-  color: rgb(255 241 214 / 76%);
-  min-width: 30px;
-  text-align: center;
-}
-
-.pitch-fader.is-bent .pitch-readout {
-  color: #ffd97d;
+  background: rgb(74 24 44 / 96%);
 }
 
 .counts circle {
@@ -1517,7 +1502,23 @@ a:focus-visible {
   font-weight: 600;
 }
 
-/* The crate opens on side B. An arrow on either side puts on another record. */
+/* On Side B the song selection crate sits cleanly on top of the turntable. */
+[data-side="b"] .stage-notes {
+  top: 10px;
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  translate: -50% 0;
+  width: min(390px, 100vw - 380px);
+  text-align: center;
+  z-index: 4;
+}
+
+[data-side="b"] .stage-hint-row,
+[data-side="b"] .shortcuts-tip {
+  display: none;
+}
+
 .crate-arrow,
 .crate-style {
   display: none;
@@ -1525,22 +1526,23 @@ a:focus-visible {
 
 [data-side="b"] .crate {
   display: grid;
-  grid-template: ". back style on" 44px "credit credit credit credit" auto / 1fr 44px minmax(94px, auto) 44px;
+  grid-template: "back style on" 36px "back credit on" auto / 36px 1fr 36px;
   align-items: center;
+  column-gap: 10px;
 }
 
 [data-side="b"] .crate-arrow {
   display: grid;
   grid-area: back;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0 0 7px;
-  border: 1px solid rgb(255 224 174 / 46%);
+  width: 36px;
+  height: 36px;
+  padding: 0 0 5px;
+  border: 1px solid rgb(255 224 174 / 48%);
   border-radius: 50%;
-  background: rgb(42 14 22 / 72%);
+  background: rgb(42 14 22 / 82%);
   color: #fff1d6;
-  font: 600 38px/1 var(--font-serif);
+  font: 600 32px/1 var(--font-serif);
 }
 
 [data-side="b"] .crate-arrow:last-child {
@@ -1552,19 +1554,22 @@ a:focus-visible {
   grid-area: style;
   margin: 0;
   color: color-mix(in srgb, var(--track-accent) 62%, #fff1d6);
-  font: 500 14px/1.3 var(--font-mono);
+  font: 600 14.5px/1.2 var(--font-mono);
   text-align: center;
 }
 
 .crate-count {
-  display: block;
+  display: inline;
+  margin-left: 0.35em;
   color: #ffe6c4;
   font-size: 12px;
 }
 
 [data-side="b"] .crate .song-credit {
   grid-area: credit;
-  padding-top: 7px;
+  padding-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.25;
 }
 
 .crate.is-loading .crate-style {
@@ -1737,14 +1742,57 @@ a:focus-visible {
     top: 52%;
   }
 
-  .pitch-fader {
-    left: calc(50% - var(--corner-x) - 26px);
-    padding: 7px 6px 5px;
-    gap: 4px;
+  .deck-shell[data-side="b"] {
+    --size: min(100dvh - 96px, 100vw - 230px);
+    --middle: 50dvh;
+  }
+
+  [data-side="b"] .stage-notes {
+    top: 4px;
+    width: min(300px, 100vw - 320px);
+  }
+
+  [data-side="b"] .crate {
+    grid-template: "back style on" 32px / 32px 1fr 32px;
+  }
+
+  [data-side="b"] .crate-arrow {
+    width: 32px;
+    height: 32px;
+    font-size: 26px;
+  }
+
+  [data-side="b"] .crate .song-credit {
+    display: none;
+  }
+
+  .dj-console {
+    bottom: 5px;
+    gap: 7px;
+    padding: 4px 9px;
   }
 
   .pitch-track {
-    height: 64px;
+    width: 68px;
+    height: 15px;
+  }
+
+  .pitch-thumb {
+    width: 11px;
+    height: 20px;
+  }
+
+  .cue-btn {
+    width: 22px;
+    height: 22px;
+    font-size: 10px;
+  }
+
+  .bank-btn {
+    min-width: 28px;
+    height: 20px;
+    padding: 0 7px;
+    font-size: 10px;
   }
 }
 
@@ -1757,6 +1805,13 @@ a:focus-visible {
     --middle: calc((100dvh + var(--top) - var(--bottom)) / 2 + 6px);
     --corner-x: min(var(--size) * 0.41, 50vw - var(--button) / 2 - 9px);
     --parked: 4deg;
+  }
+
+  .deck-shell[data-side="b"] {
+    --top: calc(114px + env(safe-area-inset-top));
+    --bottom: calc(134px + env(safe-area-inset-bottom));
+    --size: min(108vw, (100dvh - var(--top) - var(--bottom)) * 0.94);
+    --middle: calc((100dvh + var(--top) - var(--bottom)) / 2);
   }
 
   .arm-mount {
@@ -1772,79 +1827,46 @@ a:focus-visible {
     font-size: calc(var(--button) * 0.31);
   }
 
-  .pitch-fader {
-    top: calc(var(--middle) - var(--corner-y));
-    left: calc(50% - var(--corner-x) + var(--button) * 0.45 + 62px);
-    flex-direction: row;
-    gap: 5px;
-    padding: 5px 8px;
-    cursor: ew-resize;
+  .dj-console {
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    gap: 7px;
+    padding: 5px 9px;
   }
 
   .pitch-track {
-    width: 68px;
+    width: 64px;
     height: 16px;
   }
 
-  .pitch-zero {
-    top: 3px;
-    bottom: 3px;
-    left: 50%;
-    right: auto;
-    width: 1.5px;
-    height: auto;
-    translate: -50% 0;
-  }
-
   .pitch-thumb {
-    top: 50%;
-    bottom: auto;
-    left: var(--pitch-pos);
-    translate: -50% -50%;
-    width: 12px;
-    height: 22px;
-  }
-
-  .pitch-thumb::after {
-    top: 4px;
-    bottom: 4px;
-    left: 50%;
-    right: auto;
-    width: 1.5px;
-    height: auto;
-    translate: -50% 0;
+    width: 11px;
+    height: 21px;
   }
 
   .pitch-readout {
-    font-size: 9px;
+    font-size: 9.5px;
     min-width: 26px;
   }
 
   .cue-bar {
-    top: -25px;
-    gap: 6px;
+    gap: 5px;
   }
 
   .cue-btn {
-    width: 21px;
-    height: 21px;
-    font-size: 9.5px;
-  }
-
-  .mix-dock {
-    bottom: -25px;
-    gap: 4px;
+    width: 23px;
+    height: 23px;
+    font-size: 10px;
   }
 
   .bank-btn {
     min-width: 26px;
-    height: 20px;
+    height: 21px;
     padding: 0 7px;
-    font-size: 9.5px;
+    font-size: 10px;
   }
 
   .mix-reset {
-    padding: 5px 9px;
+    padding: 5px 8px;
     font-size: 9.5px;
   }
 
@@ -1922,22 +1944,28 @@ a:focus-visible {
     display: none;
   }
 
-  /* The arrows stand at both edges, within reach of the thumbs. */
+  /* On Side B portrait, song selection sits neatly on top of the turntable. */
   [data-side="b"] .stage-notes {
-    padding-inline: 10px;
+    top: calc(56px + env(safe-area-inset-top));
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    translate: -50% 0;
+    width: min(100% - 16px, 380px);
+    padding-inline: 0;
   }
 
   [data-side="b"] .crate {
-    grid-template: "back style on" auto "back credit on" auto / 44px 1fr 44px;
-    column-gap: 6px;
-    max-width: 400px;
+    grid-template: "back style on" 36px "back credit on" auto / 36px 1fr 36px;
+    column-gap: 8px;
+    max-width: 380px;
     margin-inline: auto;
   }
 
-  .crate-count {
-    display: inline;
-    margin-left: 0.3em;
-    font-size: inherit;
+  [data-side="b"] .crate-arrow {
+    width: 36px;
+    height: 36px;
+    font-size: 32px;
   }
 
   [data-side="b"] .crate .song-credit {
@@ -1957,6 +1985,48 @@ a:focus-visible {
 
   .arm-mount {
     transform: rotate(-5deg);
+  }
+}
+
+@media (max-width: 410px) and (max-aspect-ratio: 1/1) {
+  .dj-console {
+    gap: 5px;
+    padding: 4px 7px;
+  }
+
+  .pitch-fader {
+    gap: 4px;
+    padding-right: 2px;
+  }
+
+  .pitch-track {
+    width: 50px;
+  }
+
+  .pitch-readout {
+    min-width: 24px;
+    font-size: 9px;
+  }
+
+  .cue-bar {
+    gap: 4px;
+  }
+
+  .cue-btn {
+    width: 22px;
+    height: 22px;
+    font-size: 9.5px;
+  }
+
+  .bank-btn {
+    min-width: 24px;
+    padding: 0 6px;
+    font-size: 9.5px;
+  }
+
+  .mix-reset {
+    padding: 4px 7px;
+    font-size: 9px;
   }
 }
 

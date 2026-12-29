@@ -141,7 +141,8 @@ export class SideB {
   private bankButtons: [HTMLButtonElement, HTMLButtonElement];
   private resetBtn = document.createElement('button');
 
-  // Pitch fader mounted in the deck container beside the turntable on Side B
+  // Unified DJ control strip below the turntable (Speed/Pitch, Bank I/II, Hot Cues 1/2/3, Reset)
+  private consoleEl = document.createElement('div');
   private pitchEl = document.createElement('div');
   private pitchTrack = document.createElement('div');
   private pitchThumb = document.createElement('div');
@@ -165,8 +166,20 @@ export class SideB {
     this.svg.append(this.bankGroups[0], this.bankGroups[1]);
     for (const pad of PADS) this.buildPad(pad);
     this.buildKnob();
+    host.append(this.svg);
 
-    // Top arc: 3 Hot Cue pins
+    // Unified hardware DJ control strip directly below the turntable on Side B:
+    // Speed (Pitch fader) · Bank (I / II) · Hot Cues (1 2 3) · Reset
+    this.consoleEl.className = 'dj-console';
+    this.buildPitchFader(this.consoleEl);
+
+    const bankWrap = document.createElement('div');
+    bankWrap.className = 'bank-switch';
+    const b0 = this.buildBankButton(0, 'I');
+    const b1 = this.buildBankButton(1, 'II');
+    this.bankButtons = [b0, b1];
+    bankWrap.append(b0, b1);
+
     const cueBar = document.createElement('div');
     cueBar.className = 'cue-bar';
     for (let slot = 0; slot < CUE_SLOTS; slot++) {
@@ -175,24 +188,13 @@ export class SideB {
       cueBar.append(btn);
     }
 
-    // Bottom arc: Bank I/II switcher + Reset
-    const dock = document.createElement('div');
-    dock.className = 'mix-dock';
-    const bankWrap = document.createElement('div');
-    bankWrap.className = 'bank-switch';
-    const b0 = this.buildBankButton(0, 'I');
-    const b1 = this.buildBankButton(1, 'II');
-    this.bankButtons = [b0, b1];
-    bankWrap.append(b0, b1);
-
     this.resetBtn.type = 'button';
     this.resetBtn.className = 'mix-reset';
     this.resetBtn.addEventListener('click', () => this.callbacks.onReset());
-    dock.append(bankWrap, this.resetBtn);
 
-    host.append(cueBar, this.svg, dock);
+    this.consoleEl.append(bankWrap, cueBar, this.resetBtn);
+    deckHost.append(this.consoleEl);
 
-    this.buildPitchFader(deckHost);
     this.setBank(0, false);
   }
 
