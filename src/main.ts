@@ -1,5 +1,5 @@
 import './styles.css';
-import { SynchronizedGrooveEngine, type MusicSyncState, type Tool } from './audio';
+import { SynchronizedGrooveEngine, type MusicSyncState, type RollSize, type Tool } from './audio';
 import { Cards, type Direction, type Step } from './cards';
 import {
   cardsOfPage,
@@ -139,7 +139,12 @@ class RioAbiertoTurntableApp {
         this.syncHint();
         this.groove.unlockIfArmed();
         if (!this.groove.isSoundActive()) this.pulseSoundHint();
-        this.groove.playRipple(place, depth);
+        if (this.flipped) {
+          const drum = this.groove.playDrumPad(place, depth);
+          if (drum === 'kick' || drum === 'crash' || drum === 'zap') this.engine.shockwave(drum === 'kick' ? 1.15 : .95);
+        } else {
+          this.groove.playRipple(place, depth);
+        }
       },
       onCircle: () => {
         this.groove.playCircle();
@@ -205,25 +210,68 @@ class RioAbiertoTurntableApp {
     if (this.sideB) return Promise.resolve(this.sideB);
     if (this.sideBLoading) return this.sideBLoading;
     this.sideBLoading = import('./side-b').then(({ SideB }) => {
-      const ui = UI_STRINGS[this.lang];
-      const panel = new SideB(this.sideBEl, {
+      const deckHost = document.querySelector<HTMLElement>('.turntable')!;
+      const panel = new SideB(this.sideBEl, deckHost, {
         onTool: (tool, on) => this.useTool(tool, on),
+        onRoll: (beats: RollSize) => {
+          this.groove.unlockIfArmed();
+          if (!this.engine.getPlaying()) this.togglePlaying();
+          this.groove.setRoll(beats);
+          if (!this.groove.isSoundActive()) this.pulseSoundHint();
+        },
+        onSirenBend: (bend) => this.groove.bendSiren(bend),
         onFilter: (turn) => {
           if (!turn) this.groove.playDetentClick(1.3);
           this.groove.setFilter(turn);
         },
+        onPhaser: (turn) => {
+          if (!turn) this.groove.playDetentClick(1.35);
+          this.groove.setPhaser(turn);
+        },
+        onPitch: (bend) => {
+          if (!bend) this.groove.playDetentClick(1.2);
+          this.groove.setPitch(bend);
+        },
+        onCue: (slot) => {
+          this.groove.unlockIfArmed();
+          if (!this.engine.getPlaying()) this.togglePlaying();
+          const action = this.groove.triggerCue(slot);
+          if (action === 'jump') this.engine.shockwave(1.1);
+          if (!this.groove.isSoundActive()) this.pulseSoundHint();
+        },
+        onCueClear: (slot) => this.groove.clearCue(slot),
+        onOverdubClear: () => this.groove.clearOverdub(),
+        onKnobMode: () => this.groove.playDetentClick(1.15),
+        onBank: () => this.groove.playDetentClick(1.08),
         onReset: () => {
           this.groove.resetMix();
           this.groove.playDetentClick(.88);
         },
         onBack: () => this.flip(false),
       });
-      panel.translate(ui.sideA, ui.filterLow, ui.filterHigh, ui.filterOpen, ui.resetMix);
+      panel.translate(this.sideBWords());
       this.sideB = panel;
       this.syncMix();
       return panel;
     });
     return this.sideBLoading;
+  }
+
+  private sideBWords() {
+    const ui = UI_STRINGS[this.lang];
+    return {
+      back: ui.sideA,
+      low: ui.filterLow,
+      high: ui.filterHigh,
+      open: ui.filterOpen,
+      phaserSlow: ui.phaserSlow,
+      phaserFast: ui.phaserFast,
+      phaserOff: ui.phaserOff,
+      pitchLabel: ui.pitchLabel,
+      bankLabel: ui.bankLabel,
+      cueLabel: ui.cueLabel,
+      reset: ui.resetMix,
+    };
   }
 
   private getTrackMeta(id: TrackId): TrackMeta {
@@ -433,6 +481,26 @@ class RioAbiertoTurntableApp {
         return;
       }
 
+      // Side B DJ performance hotkeys (Bank switch, Hot Cues Q/W/E, Knob Mode F)
+      if (this.flipped && !ev.repeat) {
+        const lower = ev.key.toLowerCase();
+        if (lower === 'x') {
+          this.sideB?.setBank(this.sideB.getBank() === 0 ? 1 : 0);
+          return;
+        }
+        if (lower === 'f') {
+          this.sideB?.toggleKnobMode();
+          return;
+        }
+        const cueIndex = { q: 0, w: 1, e: 2 }[lower];
+        if (cueIndex !== undefined) {
+          this.groove.unlockIfArmed();
+          if (!this.engine.getPlaying()) this.togglePlaying();
+          if (this.groove.triggerCue(cueIndex) === 'jump') this.engine.shockwave(1.1);
+          return;
+        }
+      }
+
       if (ev.key === 'l' || ev.key === 'L') {
         const order: Lang[] = ['de', 'it', 'en'];
         this.setLanguage(order[(order.indexOf(this.lang) + 1) % order.length]);
@@ -509,6 +577,7 @@ class RioAbiertoTurntableApp {
     this.groove.unlockIfArmed();
     if (on && !this.engine.getPlaying()) this.togglePlaying();
     this.groove.setTool(tool, on);
+    if (on && tool === 'siren') this.engine.shockwave(1.3);
     if (on && !this.groove.isSoundActive()) this.pulseSoundHint();
   }
 
@@ -537,9 +606,19 @@ class RioAbiertoTurntableApp {
 
   private syncMix(): void {
     const { groove } = this;
-    this.sideB?.show((tool) => groove.uses(tool), groove.getFilter());
-    this.shell.classList.toggle('is-mixing', groove.getFilter() !== 0
-      || (['beat', 'loop', 'echo'] as const).some((tool) => groove.uses(tool)));
+    const mixing = groove.isMixing();
+    this.sideB?.show({
+      uses: (tool) => groove.uses(tool),
+      filter: groove.getFilter(),
+      phaser: groove.getPhaser(),
+      pitch: groove.getPitch(),
+      rollSize: groove.getRollSize(),
+      cues: groove.getCues(),
+      hasOverdub: groove.hasOverdub(),
+      isMixing: mixing,
+    });
+    this.engine.setCuePins(this.flipped ? groove.getCueAngles() : [null, null, null]);
+    this.shell.classList.toggle('is-mixing', mixing);
   }
 
   private hintAtSideB(): void {
@@ -549,16 +628,19 @@ class RioAbiertoTurntableApp {
     this.ringText.say(UI_STRINGS[this.lang].sideHint, 8);
   }
 
-  /** On the hidden side the light follows the drums. */
+  /** On the hidden side the light follows the drums and trance-gate chops. */
   private lightClub(sync: MusicSyncState): void {
     if (!this.flipped) return;
     this.sideB?.count(sync, CREDITS[this.record].meter);
     const beat = this.groove.uses('beat') || this.groove.uses('drop');
-    const strength = sync.landed ? 1.6 : beat ? Math.max(0, ...sync.hits.map((h) => (h.pulse === 'kick' ? h.strength : 0))) : 0;
+    const chop = sync.chopStrobe > .65 ? .85 : 0;
+    const strength = sync.landed
+      ? 1.6
+      : Math.max(chop, beat ? Math.max(0, ...sync.hits.map((h) => (h.pulse === 'kick' ? h.strength : 0))) : 0);
     if (strength < .3 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     this.clubGlowEl.animate(
       { opacity: [.25 + .45 * strength, .25] },
-      { duration: sync.landed ? 1600 : 420, easing: 'cubic-bezier(.1, .6, .4, 1)' },
+      { duration: sync.landed ? 1600 : chop ? 180 : 420, easing: 'cubic-bezier(.1, .6, .4, 1)' },
     );
   }
 
@@ -708,7 +790,7 @@ class RioAbiertoTurntableApp {
       button.setAttribute('aria-label', label);
       button.title = label;
     }
-    this.sideB?.translate(ui.sideA, ui.filterLow, ui.filterHigh, ui.filterOpen, ui.resetMix);
+    this.sideB?.translate(this.sideBWords());
 
     this.langButtons.forEach((btn) => {
       const isActive = btn.dataset.lang === this.lang;

@@ -37,6 +37,7 @@ export class Turntable {
   private svg: SVGSVGElement;
   private rim: SVGGElement;
   private vinylSpin: SVGGElement | null;
+  private cuePinsLayer: SVGGElement | null = null;
   private water: Water;
   private size = 0;
   private callbacks: TurntableCallbacks;
@@ -182,7 +183,39 @@ export class Turntable {
         spinFrag.appendChild(tick);
       }
       this.vinylSpin.appendChild(spinFrag);
+      this.cuePinsLayer = document.createElementNS(SVG_NS, 'g');
+      this.cuePinsLayer.setAttribute('class', 'cue-pins');
+      this.vinylSpin.appendChild(this.cuePinsLayer);
     }
+  }
+
+  /** Show colored brass cue pinheads directly on the spinning vinyl groove. */
+  public setCuePins(angles: (number | null)[]): void {
+    if (!this.cuePinsLayer) return;
+    const colors = ['#ff6b4a', '#ffca3a', '#3ed9b2'];
+    const radii = [322, 340, 358];
+    const frag = document.createDocumentFragment();
+    angles.forEach((deg, i) => {
+      if (deg === null) return;
+      const a = deg * DEG2RAD;
+      const x = Math.cos(a) * radii[i], y = Math.sin(a) * radii[i];
+      const pin = document.createElementNS(SVG_NS, 'circle');
+      pin.setAttribute('cx', fmt(x));
+      pin.setAttribute('cy', fmt(y));
+      pin.setAttribute('r', '7.5');
+      pin.setAttribute('fill', colors[i]);
+      pin.setAttribute('stroke', '#fff3d6');
+      pin.setAttribute('stroke-width', '2.4');
+      frag.appendChild(pin);
+    });
+    this.cuePinsLayer.replaceChildren(frag);
+    this.refresh();
+  }
+
+  /** Throw a vivid radial shockwave across the mosaic ring (e.g., Siren, Hot Cue, Drum Pad). */
+  public shockwave(strength = 1.15): void {
+    this.water.send(['ring', strength]);
+    if (this.rafId === null) this.refresh();
   }
 
   /** Where a hand is. The record ends at its rim, or further out where that would be too narrow for a finger. */
@@ -489,7 +522,7 @@ export class Turntable {
     }
     this.water.draw({
       size: this.size, beat: this.waterBeat, spin: this.spin, mood: this.currentChoreo,
-      breath, accent: sync.accentPulse, rest: this.rest,
+      breath, accent: Math.max(sync.accentPulse, sync.chopStrobe * .95), rest: this.rest,
       pointer: this.rafId === null ? undefined : this.wake, still: this.rafId === null,
     });
   }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { SynchronizedGrooveEngine } from '../src/audio.ts';
-import { drumSamples, GROOVES } from '../src/drums.ts';
+import { SynchronizedGrooveEngine, PITCH_RANGE, ROLL_SIZES } from '../src/audio.ts';
+import { drumSamples, GROOVES, RIVER_KIT } from '../src/drums.ts';
 import { CRATE, TRACKS } from '../src/data/content.ts';
 import { PAGE_RECORDS, RECORDS } from '../src/records.ts';
 
@@ -400,4 +400,157 @@ test('switching records cancels an incomplete stream even after the opening has 
   assert.ok(signal.aborted);
   assert.deepEqual(heard, ['home']);
   assert.equal(deck.ready, false);
+});
+
+test('sub-beat slip rolls tighten the loop and snap back onto the live beat on release', t => {
+  const { engine, advance } = silentEngine(t);
+  advance(8000);
+  const startPos = engine.position();
+  for (const beats of ROLL_SIZES.slice(1)) {
+    engine.setRoll(beats);
+    assert.ok(engine.uses('loop'));
+    assert.equal(engine.getRollSize(), beats);
+    const held = advance(600);
+    assert.ok(Number.isFinite(held.beatFloat));
+  }
+  // Releasing a tight roll (< 2 beats) snaps forward onto the underlying slip timeline.
+  engine.setTool('loop', false);
+  assert.ok(!engine.uses('loop'));
+  assert.equal(engine.getRollSize(), 2);
+  const resumed = engine.position();
+  assert.ok(resumed > startPos + 1.8, 'snapped forward along slip timeline: ' + resumed + ' vs ' + startPos);
+});
+
+test('slip-reverse spins the platter backwards and snaps back forward on release', t => {
+  const { engine, advance } = audibleEngine(t);
+  let reversed = false;
+  engine.deck.playReverse = () => { reversed = true; };
+  advance(10000);
+  const before = engine.position();
+  engine.setTool('rev', true);
+  assert.ok(engine.uses('rev') && reversed);
+  let backTurns = 0, lastBeat = engine.sampleSync().beatFloat;
+  for (let i = 0; i < 40; i++) {
+    const sync = advance(25, 25);
+    assert.ok(sync.beatFloat >= lastBeat - 1e-9, 'water ripples always age forward');
+    lastBeat = sync.beatFloat;
+    backTurns += sync.spun ?? 0;
+  }
+  assert.ok(backTurns < -.4, 'platter spun backwards: ' + backTurns);
+  engine.setTool('rev', false);
+  assert.ok(!engine.uses('rev'));
+  assert.ok(engine.position() > before + .8, 'snapped forward onto slip beat');
+});
+
+test('performative vinyl brake winds down while held and spins back up on release', t => {
+  const { engine, advance } = audibleEngine(t);
+  let braked = false, spunUp = false;
+  engine.deck.brakeHold = () => { braked = true; };
+  engine.deck.play = (_cut, _pos, _rate, _at, _caught, spinUp) => { spunUp = Boolean(spinUp); };
+  advance(6000);
+  engine.setTool('brake', true);
+  assert.ok(engine.uses('brake') && braked);
+  const firstSpin = advance(30).spun ?? 0;
+  const laterSpin = advance(900).spun ?? 0;
+  assert.ok(Math.abs(laterSpin) < Math.abs(firstSpin) * .2, 'platter decelerates to near standstill');
+  engine.setTool('brake', false);
+  assert.ok(!engine.uses('brake') && spunUp);
+});
+
+test('chop gate schedules slices with visual strobe, siren bends, and phaser resets cleanly', t => {
+  const { engine, advance } = audibleEngine(t);
+  let chops = 0, cleared = 0, sirenState = 'off', sirenBend = 0, phaserVal = 0;
+  engine.mixer = {
+    hit() {}, hush() {}, setFilter() {}, setBeat() {}, setEcho() {}, setPace() {}, rise() {}, landed() {},
+    setPhaser(v) { phaserVal = v; },
+    chop() { chops++; },
+    clearChop() { cleared++; },
+    startSiren() { sirenState = 'on'; },
+    bendSiren(v) { sirenBend = v; },
+    stopSiren() { sirenState = 'off'; },
+  };
+  engine.setTrack('tek');
+  Object.assign(engine, { waiting: false });
+  engine.setTool('chop', true);
+  let peakStrobe = 0;
+  for (let i = 0; i < 60; i++) peakStrobe = Math.max(peakStrobe, advance(25).chopStrobe);
+  assert.ok(chops >= 6 && peakStrobe > .5, 'chop fired ' + chops + ' slices');
+  engine.setTool('chop', false);
+  assert.ok(cleared >= 1);
+
+  engine.setTool('siren', true);
+  assert.equal(sirenState, 'on');
+  engine.bendSiren(.65);
+  assert.equal(sirenBend, .65);
+  engine.setTool('siren', false);
+  assert.equal(sirenState, 'off');
+
+  engine.setPhaser(.8);
+  assert.equal(engine.getPhaser(), .8);
+  assert.equal(phaserVal, .8);
+  engine.resetMix();
+  assert.equal(engine.getPhaser(), 0);
+});
+
+test('continuous pitch fader bends BPM cleanly with center detent and resets with mix', t => {
+  const { engine, advance } = silentEngine(t);
+  const baseBpm = RECORDS.home.score.bpm;
+  engine.setPitch(.004);
+  assert.equal(engine.getPitch(), 0, 'center detent snaps small drift to zero');
+  engine.setPitch(.25);
+  assert.equal(engine.getPitch(), PITCH_RANGE, 'clamped to +16%');
+  assert.equal(engine.getCurrentBpm(), Math.round(baseBpm * (1 + PITCH_RANGE)));
+  advance(1000);
+  engine.setPitch(-.12);
+  assert.equal(engine.getCurrentBpm(), Math.round(baseBpm * .88));
+  engine.resetMix();
+  assert.equal(engine.getPitch(), 0);
+  assert.equal(engine.getCurrentBpm(), baseBpm);
+});
+
+test('hot cue pins save per record, jump back accurately, and clear individually', t => {
+  const { engine, advance } = silentEngine(t);
+  advance(12000);
+  const savedPos = engine.position();
+  assert.equal(engine.triggerCue(0), 'set');
+  assert.ok(engine.getCues()[0] !== null && engine.getCueAngles()[0] !== null);
+  advance(6000);
+  assert.ok(engine.position() > savedPos + 5);
+  assert.equal(engine.triggerCue(0), 'jump');
+  near(engine.position(), savedPos, .05);
+  // Switching records keeps separate cue banks.
+  engine.setTrack('rock');
+  assert.deepEqual(engine.getCues(), [null, null, null]);
+  engine.setTrack('home');
+  assert.ok(engine.getCues()[0] !== null);
+  engine.clearCue(0);
+  assert.equal(engine.getCues()[0], null);
+});
+
+test('side B mosaic river drum kit synthesizes all 8 voices and records a looping 1-bar overdub', t => {
+  assert.equal(RIVER_KIT.length, 8);
+  for (const drum of RIVER_KIT) {
+    const buf = drumSamples(drum, 24000);
+    assert.ok(buf.length > 1000 && buf.every(Number.isFinite));
+  }
+  const { engine, advance } = audibleEngine(t);
+  const hits = [];
+  engine.mixer = {
+    hit(drum, volume, at, _out, rate) { hits.push({ drum, volume, at, rate }); },
+    hush() {}, setFilter() {}, setPhaser() {}, setBeat() {}, setEcho() {}, setPace() {}, rise() {}, landed() {},
+    chop() {}, clearChop() {}, startSiren() {}, bendSiren() {}, stopSiren() {},
+  };
+  Object.assign(engine, { waiting: false });
+  advance(2000);
+  engine.setTool('rec', true);
+  assert.equal(engine.playDrumPad(0, 1), 'kick');
+  assert.equal(engine.playDrumPad(7, 2), 'zap');
+  assert.ok(engine.hasOverdub());
+  engine.setTool('rec', false);
+  hits.length = 0;
+  // Advance two full bars and confirm the recorded overdub replays automatically!
+  advance(7000);
+  assert.ok(hits.some((h) => h.drum === 'kick') && hits.some((h) => h.drum === 'zap'), 'recorded overdub looped back');
+  engine.clearOverdub();
+  assert.equal(engine.hasOverdub(), false);
 });

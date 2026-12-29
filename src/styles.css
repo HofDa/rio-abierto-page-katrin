@@ -661,6 +661,14 @@ a:focus-visible {
   touch-action: none;
 }
 
+.bank-layer {
+  display: none;
+}
+
+.bank-layer.is-active {
+  display: inline;
+}
+
 .pad,
 .knob {
   pointer-events: auto;
@@ -716,6 +724,16 @@ a:focus-visible {
   fill: #2b0f1c;
 }
 
+.pad-led.is-recorded {
+  fill: #ff5c5c;
+  filter: drop-shadow(0 0 3px #ff5c5c);
+}
+
+.pad[aria-pressed="true"] .pad-led.is-recorded {
+  fill: #2b0f1c;
+  filter: none;
+}
+
 .drop-rise {
   fill: none;
   stroke: #fff4dc;
@@ -739,7 +757,8 @@ a:focus-visible {
 }
 
 .knob-track,
-.knob-swing {
+.knob-swing,
+.knob-other-swing {
   fill: none;
   stroke: rgb(255 241 214 / 22%);
   stroke-width: 3;
@@ -749,6 +768,34 @@ a:focus-visible {
 .knob-swing {
   stroke: var(--track-accent);
   stroke-width: 4;
+}
+
+.knob.is-phaser .knob-swing {
+  stroke: #c87dff;
+}
+
+.knob-other-swing {
+  stroke: #c87dff;
+  stroke-width: 2;
+  opacity: 0.78;
+}
+
+.knob.is-phaser .knob-other-swing {
+  stroke: var(--track-accent);
+}
+
+.knob-mode-pip {
+  fill: rgb(255 241 214 / 26%);
+  pointer-events: none;
+  transition: fill 0.16s ease;
+}
+
+.knob-mode-pip.is-active {
+  fill: #ffe2a6;
+}
+
+.knob.is-phaser .knob-mode-pip.is-active {
+  fill: #d8a2ff;
 }
 
 .knob-middle {
@@ -800,27 +847,229 @@ a:focus-visible {
   fill: #ffe1a1;
 }
 
-.mix-reset {
+/* Top arc of Side B: 3 tactile Hot Cue buttons tucked cleanly on the vinyl ring */
+.cue-bar {
   position: absolute;
-  bottom: -26px;
+  top: -31px;
   left: 50%;
   translate: -50%;
-  padding: 5px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+[data-side="b"] .cue-bar {
+  pointer-events: auto;
+}
+
+.cue-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--cue) 62%, #dca35e);
+  background: rgb(32 10 21 / 92%);
+  color: color-mix(in srgb, var(--cue) 80%, #fff3d6);
+  font: 600 10.5px/1 var(--font-mono);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgb(16 4 10 / 55%);
+  transition: transform 0.12s ease, background 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+}
+
+.cue-btn:hover {
+  transform: scale(1.08);
+}
+
+.cue-btn.is-set {
+  background: var(--cue);
+  border-color: #fff3d6;
+  color: #240c16;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--cue) 75%, transparent), 0 2px 6px rgb(16 4 10 / 55%);
+}
+
+/* Bottom arc of Side B: Bank I / II toggle + conditional Reset pill */
+.mix-dock {
+  position: absolute;
+  bottom: -31px;
+  left: 50%;
+  translate: -50%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+[data-side="b"] .mix-dock {
+  pointer-events: auto;
+}
+
+.bank-switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 99px;
+  border: 1px solid rgb(220 163 94 / 62%);
+  background: rgb(32 10 21 / 94%);
+  box-shadow: 0 2px 8px rgb(16 4 10 / 55%);
+}
+
+.bank-btn {
+  position: relative;
+  min-width: 30px;
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  color: rgb(255 241 214 / 68%);
+  font: 600 10.5px/1 var(--font-mono);
+  letter-spacing: 0.06em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.bank-btn.is-active {
+  background: linear-gradient(180deg, #ffe9b8, #d99b48);
+  color: #2b0f1c;
+}
+
+.bank-dot {
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: var(--track-accent);
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.bank-btn.has-active .bank-dot {
+  opacity: 1;
+}
+
+.bank-btn.is-active .bank-dot {
+  background: #2b0f1c;
+}
+
+.mix-reset {
+  padding: 6px 11px;
   border: 1px solid rgb(220 163 94 / 58%);
   border-radius: 99px;
-  background: rgb(36 12 24 / 92%);
+  background: rgb(36 12 24 / 94%);
   color: var(--cream);
-  font: 500 11px/1 var(--font-mono);
+  font: 500 10.5px/1 var(--font-mono);
   letter-spacing: 0.04em;
   white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.25s ease, background 0.2s ease;
+  display: none;
+  box-shadow: 0 2px 8px rgb(16 4 10 / 55%);
+  transition: background 0.2s ease;
 }
 
 [data-side="b"].is-mixing .mix-reset {
-  opacity: 1;
-  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+.mix-reset:hover {
+  background: rgb(64 22 38 / 96%);
+}
+
+/* =========================================================
+   Technics-Style Brass Pitch Fader (±16%, visible on Side B)
+   ========================================================= */
+.pitch-fader {
+  --pitch-pos: 50%;
+  position: absolute;
+  top: calc(var(--middle) - var(--corner-y) + 52px);
+  left: calc(50% - var(--corner-x) - 18px);
+  translate: -50% -50%;
+  z-index: 3;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 7px 7px;
+  border-radius: 20px;
+  border: 1px solid rgb(220 163 94 / 62%);
+  background: radial-gradient(circle at 35% 20%, rgb(68 24 42 / 94%), rgb(30 9 19 / 95%));
+  box-shadow:
+    inset 0 1px 0 rgb(255 240 205 / 20%),
+    0 0 0 3px rgb(48 14 12 / 34%),
+    0 4px 10px rgb(24 6 12 / 48%);
+  cursor: ns-resize;
+  touch-action: none;
+  outline: none;
+  user-select: none;
+}
+
+[data-side="b"] .pitch-fader {
+  display: flex;
+}
+
+.pitch-fader:focus-visible {
+  box-shadow: 0 0 0 2px #fff3d0, 0 4px 10px rgb(24 6 12 / 48%);
+}
+
+.pitch-track {
+  position: relative;
+  width: 18px;
+  height: 92px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, rgb(14 4 10 / 85%), rgb(38 14 26 / 85%));
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 70%);
+}
+
+.pitch-zero {
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  right: 3px;
+  height: 1.5px;
+  translate: 0 -50%;
+  background: rgb(255 232 184 / 45%);
+  pointer-events: none;
+}
+
+.pitch-thumb {
+  position: absolute;
+  left: 50%;
+  bottom: var(--pitch-pos);
+  translate: -50% 50%;
+  width: 24px;
+  height: 13px;
+  border-radius: 5px;
+  border: 1px solid #6f3a1c;
+  background: linear-gradient(180deg, #fff3cf 0%, #e7b160 55%, #b87432 100%);
+  box-shadow: inset 0 1px 0 #fffbe8, 0 2px 5px rgb(16 4 8 / 65%);
+  pointer-events: none;
+}
+
+.pitch-thumb::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  right: 4px;
+  height: 1.5px;
+  translate: 0 -50%;
+  background: #4b1d18;
+}
+
+.pitch-readout {
+  font: 600 9.5px/1 var(--font-mono);
+  letter-spacing: 0.03em;
+  color: rgb(255 241 214 / 76%);
+  min-width: 30px;
+  text-align: center;
+}
+
+.pitch-fader.is-bent .pitch-readout {
+  color: #ffd97d;
 }
 
 .counts circle {
@@ -1487,6 +1736,16 @@ a:focus-visible {
   .mixer-channels {
     top: 52%;
   }
+
+  .pitch-fader {
+    left: calc(50% - var(--corner-x) - 26px);
+    padding: 7px 6px 5px;
+    gap: 4px;
+  }
+
+  .pitch-track {
+    height: 64px;
+  }
 }
 
 /* Upright screens: the ring reaches a little beyond both edges, and the tonearm moves up beside it. */
@@ -1511,6 +1770,82 @@ a:focus-visible {
     left: calc(50% - var(--corner-x));
     width: calc(var(--button) * 0.84);
     font-size: calc(var(--button) * 0.31);
+  }
+
+  .pitch-fader {
+    top: calc(var(--middle) - var(--corner-y));
+    left: calc(50% - var(--corner-x) + var(--button) * 0.45 + 62px);
+    flex-direction: row;
+    gap: 5px;
+    padding: 5px 8px;
+    cursor: ew-resize;
+  }
+
+  .pitch-track {
+    width: 68px;
+    height: 16px;
+  }
+
+  .pitch-zero {
+    top: 3px;
+    bottom: 3px;
+    left: 50%;
+    right: auto;
+    width: 1.5px;
+    height: auto;
+    translate: -50% 0;
+  }
+
+  .pitch-thumb {
+    top: 50%;
+    bottom: auto;
+    left: var(--pitch-pos);
+    translate: -50% -50%;
+    width: 12px;
+    height: 22px;
+  }
+
+  .pitch-thumb::after {
+    top: 4px;
+    bottom: 4px;
+    left: 50%;
+    right: auto;
+    width: 1.5px;
+    height: auto;
+    translate: -50% 0;
+  }
+
+  .pitch-readout {
+    font-size: 9px;
+    min-width: 26px;
+  }
+
+  .cue-bar {
+    top: -25px;
+    gap: 6px;
+  }
+
+  .cue-btn {
+    width: 21px;
+    height: 21px;
+    font-size: 9.5px;
+  }
+
+  .mix-dock {
+    bottom: -25px;
+    gap: 4px;
+  }
+
+  .bank-btn {
+    min-width: 26px;
+    height: 20px;
+    padding: 0 7px;
+    font-size: 9.5px;
+  }
+
+  .mix-reset {
+    padding: 5px 9px;
+    font-size: 9.5px;
   }
 
   .mixer-brand {

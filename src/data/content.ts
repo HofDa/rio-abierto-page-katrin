@@ -70,6 +70,12 @@ export interface UiStrings {
   filterLow: string;
   filterHigh: string;
   filterOpen: string;
+  phaserSlow: string;
+  phaserFast: string;
+  phaserOff: string;
+  pitchLabel: string;
+  bankLabel: string;
+  cueLabel: string;
   resetMix: string;
   previousRecord: string;
   nextRecord: string;
@@ -225,6 +231,12 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     filterLow: 'Tiefen',
     filterHigh: 'Höhen',
     filterOpen: 'offen',
+    phaserSlow: 'Tief',
+    phaserFast: 'Jet',
+    phaserOff: 'aus',
+    pitchLabel: 'Tempo',
+    bankLabel: 'Effekt-Bank',
+    cueLabel: 'Cue-Punkt',
     resetMix: 'Mix zurücksetzen',
     previousRecord: 'Vorige Platte',
     nextRecord: 'Nächste Platte',
@@ -276,6 +288,12 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     filterLow: 'Bassi',
     filterHigh: 'Alti',
     filterOpen: 'aperto',
+    phaserSlow: 'Lento',
+    phaserFast: 'Jet',
+    phaserOff: 'spento',
+    pitchLabel: 'Tempo',
+    bankLabel: 'Banco effetti',
+    cueLabel: 'Punto cue',
     resetMix: 'Azzera mix',
     previousRecord: 'Disco precedente',
     nextRecord: 'Disco successivo',
@@ -327,6 +345,12 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     filterLow: 'Lows',
     filterHigh: 'Highs',
     filterOpen: 'open',
+    phaserSlow: 'Deep',
+    phaserFast: 'Jet',
+    phaserOff: 'off',
+    pitchLabel: 'Pitch',
+    bankLabel: 'FX bank',
+    cueLabel: 'Hot cue',
     resetMix: 'Reset mix',
     previousRecord: 'Previous record',
     nextRecord: 'Next record',

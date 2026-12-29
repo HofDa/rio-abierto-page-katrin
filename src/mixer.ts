@@ -2,7 +2,15 @@ import { drumSamples, type Drum } from './drums.ts';
 
 /** Volume of each drum at its loudest, and how much of it goes to the left or right. */
 const LEVELS: Record<Drum, [volume: number, pan: number]> = {
-  kick: [.36, 0], clap: [.34, .08], shaker: [.17, -.3], conga: [.3, .32], wave: [.24, 0],
+  kick: [.36, 0],
+  clap: [.34, .08],
+  shaker: [.17, -.3],
+  conga: [.3, .32],
+  wave: [.24, 0],
+  rim: [.28, -.18],
+  hat: [.21, .24],
+  crash: [.23, -.14],
+  zap: [.25, .15],
 };
 /** The record steps back this far while the drums play along. */
 const BACKING = .72;
@@ -11,7 +19,20 @@ const HIGHEST = 20000;
 /** Around its middle the filter lets everything through. */
 export const DETENT = .07;
 
-/** Between the record and the speakers: a filter, an echo and a box of drums. Untouched, it changes nothing. */
+interface SirenVoice {
+  osc: OscillatorNode;
+  sub: OscillatorNode;
+  lfo: OscillatorNode;
+  lfoGain: GainNode;
+  tone: BiquadFilterNode;
+  gain: GainNode;
+  baseHz: number;
+}
+
+/**
+ * Between the record and the speakers: a filter, a phaser, a trance gate,
+ * a dub echo, an analog siren and a box of drums. Untouched, it changes nothing.
+ */
 export class Mixer {
   /** The record comes in here. */
   readonly input: GainNode;
@@ -20,12 +41,18 @@ export class Mixer {
   private out: AudioNode;
   private low: BiquadFilterNode;
   private high: BiquadFilterNode;
+  private gate: GainNode;
+  private phaserWet: GainNode;
+  private phaserLfo: OscillatorNode;
+  private phaserDepth: GainNode;
   private send: GainNode;
   private delay: DelayNode;
   private drums: GainNode;
   private sounds = new Map<Drum, AudioBuffer>();
   private turned = 0;
+  private phaser = 0;
   private rising?: { source: AudioScheduledSourceNode; stage: GainNode };
+  private siren?: SirenVoice;
 
   constructor(ctx: BaseAudioContext, out: AudioNode) {
     this.ctx = ctx;
@@ -33,8 +60,33 @@ export class Mixer {
     this.input = ctx.createGain();
     this.low = this.filter('lowpass', HIGHEST, -3);
     this.high = this.filter('highpass', LOWEST, -3);
+    this.gate = ctx.createGain();
     this.record = ctx.createGain();
-    this.input.connect(this.record).connect(this.low).connect(this.high).connect(out);
+
+    // Four cascaded allpass stages give a lush psychedelic phaser when blended in.
+    const stages = Array.from({ length: 4 }, () => {
+      const ap = ctx.createBiquadFilter();
+      ap.type = 'allpass';
+      ap.frequency.value = 920;
+      ap.Q.value = 0.7;
+      return ap;
+    });
+    for (let i = 0; i < stages.length - 1; i++) stages[i].connect(stages[i + 1]);
+    this.phaserWet = ctx.createGain();
+    this.phaserWet.gain.value = 0;
+    this.phaserDepth = ctx.createGain();
+    this.phaserDepth.gain.value = 0;
+    this.phaserLfo = ctx.createOscillator();
+    this.phaserLfo.type = 'sine';
+    this.phaserLfo.frequency.value = 0.55;
+    this.phaserLfo.connect(this.phaserDepth);
+    for (const stage of stages) this.phaserDepth.connect(stage.frequency);
+    this.phaserLfo.start();
+
+    this.input.connect(this.record).connect(this.low).connect(this.high).connect(this.gate);
+    this.gate.connect(out);
+    this.gate.connect(stages[0]);
+    stages[stages.length - 1].connect(this.phaserWet).connect(out);
     this.drums = this.bus();
 
     // Every echo comes back a little softer and duller than the one before.
@@ -45,7 +97,8 @@ export class Mixer {
     again.gain.value = .56;
     wet.gain.value = .62;
     const thin = this.filter('highpass', 260, -3), dull = this.filter('lowpass', 2900, -3);
-    this.high.connect(this.send).connect(this.delay).connect(thin).connect(dull);
+    this.gate.connect(this.send).connect(this.delay).connect(thin).connect(dull);
+    this.phaserWet.connect(this.send);
     dull.connect(again).connect(this.delay);
     dull.connect(wet).connect(out);
   }
@@ -78,6 +131,99 @@ export class Mixer {
     this.high.Q.setTargetAtTime(turn > 0 ? -3 + 6 * Math.min(1, depth * 3) : -3, now, .03);
   }
 
+  /** From 0 (off) to 1 (deep psychedelic sweep), or negative for a slower darker sweep. */
+  setPhaser(turn: number) {
+    this.phaser = turn;
+    const now = this.ctx.currentTime;
+    const depth = Math.max(0, (Math.abs(turn) - DETENT) / (1 - DETENT));
+    this.phaserWet.gain.setTargetAtTime(depth ? .35 + .55 * depth : 0, now, .035);
+    this.phaserDepth.gain.setTargetAtTime(depth ? 280 + 1350 * depth : 0, now, .04);
+    const hz = turn < 0 ? .22 + .55 * depth : .55 + 1.85 * depth;
+    this.phaserLfo.frequency.setTargetAtTime(hz, now, .05);
+  }
+
+  /** Slice a crisp rhythmic trance gate dip on the beat grid. */
+  chop(at: number, duration: number) {
+    const { gain } = this.gate;
+    const dip = Math.max(.016, duration * .46);
+    gain.setValueAtTime(1, at);
+    gain.linearRampToValueAtTime(.09, at + .007);
+    gain.setValueAtTime(.09, at + dip);
+    gain.linearRampToValueAtTime(1, at + dip + .009);
+  }
+
+  /** Clear any scheduled gate slices and restore full level. */
+  clearChop() {
+    const now = this.ctx.currentTime;
+    this.gate.gain.cancelScheduledValues(now);
+    this.gate.gain.setTargetAtTime(1, now, .012);
+  }
+
+  /** Classic analog dub siren routed directly into the dub echo for big trailing tails. */
+  startSiren(bend = 0) {
+    this.stopSiren();
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const sub = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const tone = this.filter('lowpass', 2400, 1.4);
+    const gain = this.ctx.createGain();
+    const echoFeed = this.ctx.createGain();
+
+    const baseHz = 560 * 2 ** (bend * .75);
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(baseHz, now);
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(baseHz * .5, now);
+
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(6.2 + Math.max(0, bend) * 3.8, now);
+    lfoGain.gain.setValueAtTime(175, now);
+
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+    lfoGain.connect(sub.frequency);
+
+    gain.gain.setValueAtTime(.0001, now);
+    gain.gain.linearRampToValueAtTime(.14, now + .022);
+    echoFeed.gain.value = .85;
+
+    osc.connect(tone);
+    sub.connect(tone);
+    tone.connect(gain);
+    gain.connect(this.out);
+    gain.connect(echoFeed).connect(this.delay);
+
+    osc.start(now);
+    sub.start(now);
+    lfo.start(now);
+    this.siren = { osc, sub, lfo, lfoGain, tone, gain, baseHz };
+  }
+
+  /** Drag while holding Siren to bend its pitch and wobble speed. */
+  bendSiren(bend: number) {
+    if (!this.siren) return;
+    const now = this.ctx.currentTime;
+    const clamped = Math.max(-1, Math.min(1, bend));
+    const hz = 560 * 2 ** (clamped * .75);
+    this.siren.osc.frequency.setTargetAtTime(hz, now, .025);
+    this.siren.sub.frequency.setTargetAtTime(hz * .5, now, .025);
+    this.siren.lfo.frequency.setTargetAtTime(4.5 + (clamped + 1) * 3.2, now, .03);
+  }
+
+  stopSiren() {
+    if (!this.siren) return;
+    const { osc, sub, lfo, gain } = this.siren;
+    this.siren = undefined;
+    const now = this.ctx.currentTime;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setTargetAtTime(.0001, now, .035);
+    osc.stop(now + .22);
+    sub.stop(now + .22);
+    lfo.stop(now + .22);
+  }
+
   /** Makes room for a bass drum that is not on the record. */
   setBeat(on: boolean) {
     this.record.gain.setTargetAtTime(on ? BACKING : 1, this.ctx.currentTime, .06);
@@ -92,7 +238,7 @@ export class Mixer {
     this.delay.delayTime.setTargetAtTime(Math.min(1.9, seconds), this.ctx.currentTime, .08);
   }
 
-  hit(drum: Drum, volume: number, at: number, out: AudioNode = this.drums) {
+  hit(drum: Drum, volume: number, at: number, out: AudioNode = this.drums, rate = 1) {
     let sound = this.sounds.get(drum);
     if (!sound) {
       const samples = drumSamples(drum, this.ctx.sampleRate);
@@ -102,10 +248,12 @@ export class Mixer {
     }
     const source = this.ctx.createBufferSource(), gain = this.ctx.createGain(), side = this.ctx.createStereoPanner();
     source.buffer = sound;
+    source.playbackRate.value = rate;
     const [level, pan] = LEVELS[drum];
     gain.gain.value = level * volume;
     side.pan.value = pan;
     source.connect(gain).connect(side).connect(out);
+    if (drum === 'zap' || drum === 'crash') side.connect(this.delay);
     source.start(at);
     if (drum !== 'kick') return;
     // The record makes room for the low drum and comes straight back.
@@ -150,6 +298,7 @@ export class Mixer {
   landed() {
     this.rising = undefined;
     this.setFilter(this.turned);
+    this.setPhaser(this.phaser);
   }
 
   /** Forget everything that was still to come. */
@@ -158,6 +307,8 @@ export class Mixer {
     old.gain.setTargetAtTime(0, now, .008);
     setTimeout(() => old.disconnect(), 200);
     this.drums = this.bus();
+    this.clearChop();
+    this.stopSiren();
     this.input.gain.cancelScheduledValues(now);
     this.input.gain.setTargetAtTime(1, now, .01);
     if (!this.rising) return;

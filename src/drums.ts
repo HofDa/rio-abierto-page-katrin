@@ -1,6 +1,9 @@
 import type { RecordId } from './data/content';
 
-export type Drum = 'kick' | 'clap' | 'shaker' | 'conga' | 'wave';
+export type Drum = 'kick' | 'clap' | 'shaker' | 'conga' | 'wave' | 'rim' | 'hat' | 'crash' | 'zap';
+
+/** The eight live drum and sound-system voices mapped around the outer mosaic ring on Side B. */
+export const RIVER_KIT: readonly Drum[] = ['kick', 'rim', 'clap', 'hat', 'conga', 'shaker', 'crash', 'zap'];
 
 /**
  * What the drums play along with each record. A digit is a volume from 1 to 9.
@@ -72,7 +75,10 @@ export function struckAt(track: RecordId, step: number): [drum: Drum, volume: nu
   return struck;
 }
 
-const SECONDS: Record<Drum, number> = { kick: .42, clap: .3, shaker: .12, conga: .34, wave: 2.4 };
+const SECONDS: Record<Drum, number> = {
+  kick: .42, clap: .3, shaker: .12, conga: .34, wave: 2.4,
+  rim: .11, hat: .24, crash: 1.35, zap: .34,
+};
 
 /** Always the same noise, so that the drums sound the same on every visit. */
 function hiss(seed: number) {
@@ -98,8 +104,12 @@ function sieve(rate: number, hz: number, q: number, kind: 'band' | 'high') {
 /** Works out a drum sample by sample. Playing it afterwards costs next to nothing. */
 export function drumSamples(drum: Drum, rate: number): Float32Array<ArrayBuffer> {
   const samples = new Float32Array(Math.ceil(SECONDS[drum] * rate));
-  const noise = hiss(drum.length * 7919);
-  const snap = sieve(rate, 1350, .9, 'band'), air = sieve(rate, 4800, .7, 'high'), foam = sieve(rate, 2600, .5, 'band');
+  const noise = hiss(drum.charCodeAt(0) * 1009 + drum.length * 7919);
+  const snap = sieve(rate, 1350, .9, 'band');
+  const air = sieve(rate, 4800, .7, 'high');
+  const bright = sieve(rate, 7400, .8, 'high');
+  const foam = sieve(rate, 2600, .5, 'band');
+  const wood = sieve(rate, 1780, 2.2, 'band');
   let phase = 0, knock = 0;
   for (let i = 0; i < samples.length; i++) {
     const t = i / rate;
@@ -121,12 +131,31 @@ export function drumSamples(drum: Drum, rate: number): Float32Array<ArrayBuffer>
       phase += 2 * Math.PI * (196 + 45 * Math.exp(-t / .012)) / rate;
       sound = Math.sin(phase) * Math.exp(-t / .085) + .3 * Math.sin(phase * 1.51) * Math.exp(-t / .035)
         + .5 * snap(noise()) * Math.exp(-t / .006);
+    } else if (drum === 'rim') {
+      // Crisp woody rimshot / clave knock.
+      phase += 2 * Math.PI * (840 + 420 * Math.exp(-t / .004)) / rate;
+      knock += 2 * Math.PI * 1680 / rate;
+      sound = (Math.sin(phase) * .7 + Math.sin(knock) * .4) * Math.exp(-t / .016)
+        + .65 * wood(noise()) * Math.exp(-t / .011);
+    } else if (drum === 'hat') {
+      // Tight metallic open/closed hi-hat.
+      const metal = Math.sin(2 * Math.PI * 3140 * t) + Math.sin(2 * Math.PI * 4280 * t) + Math.sin(2 * Math.PI * 5620 * t);
+      sound = (bright(noise()) * .85 + metal * .09) * Math.min(1, t / .002) * Math.exp(-t / .055);
+    } else if (drum === 'crash') {
+      // Shimmering cymbal wash for transitions and fills.
+      const ring = Math.sin(2 * Math.PI * 2410 * t) + Math.sin(2 * Math.PI * 3690 * t) + Math.sin(2 * Math.PI * 5180 * t);
+      sound = (bright(noise()) * .75 + foam(noise()) * .35 + ring * .06) * Math.min(1, t / .004)
+        * (.55 * Math.exp(-t / .16) + .45 * Math.exp(-t / .48));
+    } else if (drum === 'zap') {
+      // Classic dub / psytrance laser sweep.
+      phase += 2 * Math.PI * (92 + 1780 * Math.exp(-t / .042)) / rate;
+      sound = Math.tanh(1.5 * Math.sin(phase)) * Math.min(1, t / .003) * Math.exp(-t / .11);
     } else {
       // A wave breaks and runs out over the sand.
       sound = (foam(noise()) + .5 * air(noise())) * Math.min(1, t / .004) * (.7 * Math.exp(-t / .12) + .3 * Math.exp(-t / .6));
     }
     samples[i] = sound * Math.min(1, i / 24, (samples.length - 1 - i) / (.02 * rate));
   }
-  const peak = samples.reduce((most, x) => Math.max(most, Math.abs(x)), 0);
+  const peak = samples.reduce((most, x) => Math.max(most, Math.abs(x)), 0) || 1;
   return samples.map(x => x / peak);
 }

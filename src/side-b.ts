@@ -1,30 +1,92 @@
-import type { MusicSyncState, Tool } from './audio';
+import { CUE_SLOTS, PITCH_RANGE, ROLL_SIZES, type MusicSyncState, type RollSize, type Tool } from './audio';
 import { DETENT } from './mixer';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** A finger that stays longer than this lets go of the tool again when it lifts. */
 const HOLD_MS = 320;
-/** The filter turns this far to either side, in degrees. */
+/** Holding a Hot Cue or Rec pad this long clears it. */
+const CLEAR_MS = 520;
+/** The filter/phaser knob turns this far to either side, in degrees. */
 const SWEEP = 135;
 const TRACK_RADIUS = 43;
+const CUE_COLORS = ['#ff6b4a', '#ffca3a', '#3ed9b2'] as const;
+const ROLL_LABELS: Record<RollSize, string> = { 2: 'Loop', 1: '1', .5: '½', .25: '¼', .125: '⅛' };
 
-interface Pad { tool?: Tool; name: string; turn: number; ink: string; icon: string }
+export type Bank = 0 | 1;
+export type KnobMode = 'filter' | 'phaser';
 
-/** Five tools and the way back, around the filter. The names are the same in every language. */
+interface Pad {
+  tool?: Tool;
+  name: string;
+  turn: number;
+  ink: string;
+  icon: string;
+  bank: Bank;
+}
+
+/** Two banks of five tools + the way back around the dual-mode center knob. */
 const PADS: Pad[] = [
-  { tool: 'beat', name: 'Beat', turn: 270, ink: '#ff7a55', icon: 'M-8 0a8 8 0 1 0 16 0a8 8 0 1 0-16 0M-2.4 0a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0-4.8 0' },
-  { tool: 'drop', name: 'Drop', turn: 330, ink: '#ffc83d', icon: 'M0-8V4M-6-1.5L0 4.5L6-1.5M-8 9H8' },
-  { tool: 'rewind', name: 'Rewind', turn: 30, ink: '#ff8fb0', icon: 'M0-6.5L-8 0L0 6.5ZM8-6.5L0 0L8 6.5Z' },
-  { name: 'A', turn: 90, ink: '#fff1d6', icon: 'M-7-3H4a5 5 0 0 1 0 10H-3M-2.5-7.5L-7-3L-2.5 1.5' },
-  { tool: 'echo', name: 'Echo', turn: 150, ink: '#4fd0ae', icon: 'M-7-2.5V2.5M-3.5-4.8A8 8 0 0 1-3.5 4.8M1-7A11 11 0 0 1 1 7M5.5-9A14 14 0 0 1 5.5 9' },
-  { tool: 'loop', name: 'Loop', turn: 210, ink: '#7cc4ff', icon: 'M6.8-4A8 8 0 1 0 8 1.5M7.6-9V-3.6H2.2' },
+  // Bank I — Groove, Loop/Roll & Transitions
+  { bank: 0, tool: 'beat', name: 'Beat', turn: 270, ink: '#ff7a55', icon: 'M-8 0a8 8 0 1 0 16 0a8 8 0 1 0-16 0M-2.4 0a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0-4.8 0' },
+  { bank: 0, tool: 'drop', name: 'Drop', turn: 330, ink: '#ffc83d', icon: 'M0-8V4M-6-1.5L0 4.5L6-1.5M-8 9H8' },
+  { bank: 0, tool: 'rewind', name: 'Rewind', turn: 30, ink: '#ff8fb0', icon: 'M0-6.5L-8 0L0 6.5ZM8-6.5L0 0L8 6.5Z' },
+  { bank: 0, name: 'A', turn: 90, ink: '#fff1d6', icon: 'M-7-3H4a5 5 0 0 1 0 10H-3M-2.5-7.5L-7-3L-2.5 1.5' },
+  { bank: 0, tool: 'echo', name: 'Echo', turn: 150, ink: '#4fd0ae', icon: 'M-7-2.5V2.5M-3.5-4.8A8 8 0 0 1-3.5 4.8M1-7A11 11 0 0 1 1 7M5.5-9A14 14 0 0 1 5.5 9' },
+  { bank: 0, tool: 'loop', name: 'Loop', turn: 210, ink: '#7cc4ff', icon: 'M6.8-4A8 8 0 1 0 8 1.5M7.6-9V-3.6H2.2' },
+
+  // Bank II — Live Performance FX & River Overdub
+  { bank: 1, tool: 'rev', name: 'Rev', turn: 270, ink: '#c87dff', icon: 'M7 0H-7M-1.5-6L-7.5 0L-1.5 6' },
+  { bank: 1, tool: 'chop', name: 'Chop', turn: 330, ink: '#ff6b8b', icon: 'M-9 5V-5H-4V5H1V-5H6V5H9' },
+  { bank: 1, tool: 'brake', name: 'Brake', turn: 30, ink: '#ffb347', icon: 'M-6-6H6V6H-6ZM-9 0H-11M9 0H11' },
+  { bank: 1, name: 'A', turn: 90, ink: '#fff1d6', icon: 'M-7-3H4a5 5 0 0 1 0 10H-3M-2.5-7.5L-7-3L-2.5 1.5' },
+  { bank: 1, tool: 'siren', name: 'Siren', turn: 150, ink: '#4fe3c1', icon: 'M-8 4C-5-8 -1 8 2-6C5 6 7-3 9 2' },
+  { bank: 1, tool: 'rec', name: 'Rec', turn: 210, ink: '#ff5c5c', icon: 'M-5.5 0a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0' },
+];
+
+const BANK_TOOLS: readonly [readonly Tool[], readonly Tool[]] = [
+  ['beat', 'drop', 'rewind', 'echo', 'loop'],
+  ['rev', 'chop', 'brake', 'siren', 'rec'],
 ];
 
 export interface SideBCallbacks {
   onTool: (tool: Tool, on: boolean) => void;
+  onRoll: (beats: RollSize) => void;
+  onSirenBend: (bend: number) => void;
   onFilter: (turn: number) => void;
+  onPhaser: (turn: number) => void;
+  onPitch: (bend: number) => void;
+  onCue: (slot: number) => void;
+  onCueClear: (slot: number) => void;
+  onOverdubClear: () => void;
+  onKnobMode: () => void;
+  onBank: (bank: Bank) => void;
   onReset: () => void;
   onBack: () => void;
+}
+
+export interface SideBState {
+  uses: (tool: Tool) => boolean;
+  filter: number;
+  phaser: number;
+  pitch: number;
+  rollSize: RollSize;
+  cues: (number | null)[];
+  hasOverdub: boolean;
+  isMixing: boolean;
+}
+
+export interface SideBWords {
+  back: string;
+  low: string;
+  high: string;
+  open: string;
+  phaserSlow: string;
+  phaserFast: string;
+  phaserOff: string;
+  pitchLabel: string;
+  bankLabel: string;
+  cueLabel: string;
+  reset: string;
 }
 
 function shape<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number> = {}) {
@@ -43,44 +105,240 @@ function arc(radius: number, from: number, to: number) {
 }
 
 function wedge(inner: number, outer: number, turn: number) {
-  // The gaps between the pads are as wide inside as outside.
   const half = (radius: number) => 30 - 4 / radius * 180 / Math.PI;
   const [a, b] = [half(inner), half(outer)];
   return `M${at(inner, turn - a)}L${at(outer, turn - b)}A${outer} ${outer} 0 0 1 ${at(outer, turn + b)}`
     + `L${at(inner, turn + a)}A${inner} ${inner} 0 0 0 ${at(inner, turn - a)}Z`;
 }
 
-/** The hidden side of the record: tools to mix the music with. */
+/** The hidden side of the record: two performance banks, dual-mode knob, hot cues & pitch fader. */
 export class SideB {
   private callbacks: SideBCallbacks;
   private svg = shape('svg', { viewBox: '-100 -100 200 200' });
+  private bankGroups: [SVGGElement, SVGGElement] = [
+    shape('g', { class: 'bank-layer is-active' }),
+    shape('g', { class: 'bank-layer' }),
+  ];
   private pads = new Map<Tool, SVGGElement>();
-  private back?: SVGGElement;
-  private backName?: SVGTextPathElement;
+  private loopLabel?: SVGTextPathElement;
+  private recDot?: SVGCircleElement;
+  private backs: { pad: SVGGElement; text: SVGTextPathElement }[] = [];
+
   private knob = shape('g', { class: 'knob', role: 'slider', tabindex: 0, 'aria-valuemin': -100, 'aria-valuemax': 100 });
   private knobFace = shape('g', { class: 'knob-face' });
+  private knobName = shape('text', { class: 'knob-name', y: 1.5, 'text-anchor': 'middle' });
   private knobState = shape('text', { class: 'knob-state', y: 15.5, 'text-anchor': 'middle' });
+  private knobPips: [SVGCircleElement, SVGCircleElement] = [
+    shape('circle', { class: 'knob-mode-pip is-active', cx: -3.2, cy: -13.5, r: 1.7 }),
+    shape('circle', { class: 'knob-mode-pip', cx: 3.2, cy: -13.5, r: 1.7 }),
+  ];
   private swing = shape('path', { class: 'knob-swing' });
+  private otherSwing = shape('path', { class: 'knob-other-swing' });
   private riseArc = shape('path', { class: 'drop-rise' });
   private counts = shape('g', { class: 'counts' });
-  private resetBtn = document.createElement('button');
-  private filter = 0;
-  private active = new Set<Tool>();
 
-  constructor(host: HTMLElement, callbacks: SideBCallbacks) {
+  private cueButtons: HTMLButtonElement[] = [];
+  private bankButtons: [HTMLButtonElement, HTMLButtonElement];
+  private resetBtn = document.createElement('button');
+
+  // Pitch fader mounted in the deck container beside the turntable on Side B
+  private pitchEl = document.createElement('div');
+  private pitchTrack = document.createElement('div');
+  private pitchThumb = document.createElement('div');
+  private pitchReadout = document.createElement('span');
+
+  private bank: Bank = 0;
+  private knobMode: KnobMode = 'filter';
+  private filter = 0;
+  private phaser = 0;
+  private pitch = 0;
+  private active = new Set<Tool>();
+  private hasOverdub = false;
+  private words: SideBWords = {
+    back: 'Side A', low: 'Lows', high: 'Highs', open: 'open',
+    phaserSlow: 'Deep', phaserFast: 'Jet', phaserOff: 'off',
+    pitchLabel: 'Pitch', bankLabel: 'FX bank', cueLabel: 'Hot cue', reset: 'Reset mix',
+  };
+
+  constructor(host: HTMLElement, deckHost: HTMLElement, callbacks: SideBCallbacks) {
     this.callbacks = callbacks;
+    this.svg.append(this.bankGroups[0], this.bankGroups[1]);
     for (const pad of PADS) this.buildPad(pad);
     this.buildKnob();
+
+    // Top arc: 3 Hot Cue pins
+    const cueBar = document.createElement('div');
+    cueBar.className = 'cue-bar';
+    for (let slot = 0; slot < CUE_SLOTS; slot++) {
+      const btn = this.buildCueButton(slot);
+      this.cueButtons.push(btn);
+      cueBar.append(btn);
+    }
+
+    // Bottom arc: Bank I/II switcher + Reset
+    const dock = document.createElement('div');
+    dock.className = 'mix-dock';
+    const bankWrap = document.createElement('div');
+    bankWrap.className = 'bank-switch';
+    const b0 = this.buildBankButton(0, 'I');
+    const b1 = this.buildBankButton(1, 'II');
+    this.bankButtons = [b0, b1];
+    bankWrap.append(b0, b1);
+
     this.resetBtn.type = 'button';
     this.resetBtn.className = 'mix-reset';
     this.resetBtn.addEventListener('click', () => this.callbacks.onReset());
-    host.append(this.svg, this.resetBtn);
+    dock.append(bankWrap, this.resetBtn);
+
+    host.append(cueBar, this.svg, dock);
+
+    this.buildPitchFader(deckHost);
+    this.setBank(0, false);
   }
 
-  private buildPad({ tool, name, turn, ink, icon }: Pad) {
+  public getBank(): Bank {
+    return this.bank;
+  }
+
+  public setBank(next: Bank, notify = true) {
+    this.bank = next;
+    this.bankGroups[0].classList.toggle('is-active', next === 0);
+    this.bankGroups[1].classList.toggle('is-active', next === 1);
+    this.bankButtons[0].classList.toggle('is-active', next === 0);
+    this.bankButtons[1].classList.toggle('is-active', next === 1);
+    this.bankButtons[0].setAttribute('aria-pressed', String(next === 0));
+    this.bankButtons[1].setAttribute('aria-pressed', String(next === 1));
+    if (notify) this.callbacks.onBank(next);
+  }
+
+  public toggleKnobMode() {
+    this.knobMode = this.knobMode === 'filter' ? 'phaser' : 'filter';
+    this.knobPips[0].classList.toggle('is-active', this.knobMode === 'filter');
+    this.knobPips[1].classList.toggle('is-active', this.knobMode === 'phaser');
+    this.knob.classList.toggle('is-phaser', this.knobMode === 'phaser');
+    this.callbacks.onKnobMode();
+    this.renderKnob();
+  }
+
+  private buildBankButton(bank: Bank, label: string): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bank-btn';
+    btn.textContent = label;
+    const dot = document.createElement('span');
+    dot.className = 'bank-dot';
+    btn.append(dot);
+    btn.addEventListener('click', () => {
+      if (this.bank !== bank) this.setBank(bank);
+    });
+    return btn;
+  }
+
+  private buildCueButton(slot: number): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cue-btn';
+    btn.style.setProperty('--cue', CUE_COLORS[slot]);
+    btn.textContent = String(slot + 1);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cleared = false;
+
+    btn.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0) return;
+      cleared = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        cleared = true;
+        this.callbacks.onCueClear(slot);
+      }, CLEAR_MS);
+    });
+    const end = () => {
+      clearTimeout(timer);
+      timer = undefined;
+    };
+    btn.addEventListener('pointerup', end);
+    btn.addEventListener('pointercancel', end);
+    btn.addEventListener('pointerleave', end);
+    btn.addEventListener('click', () => {
+      if (cleared) {
+        cleared = false;
+        return;
+      }
+      this.callbacks.onCue(slot);
+    });
+    btn.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      this.callbacks.onCueClear(slot);
+    });
+    return btn;
+  }
+
+  private buildPitchFader(deckHost: HTMLElement) {
+    this.pitchEl.className = 'pitch-fader';
+    this.pitchEl.setAttribute('role', 'slider');
+    this.pitchEl.tabIndex = 0;
+    this.pitchEl.setAttribute('aria-valuemin', '-16');
+    this.pitchEl.setAttribute('aria-valuemax', '16');
+    this.pitchEl.setAttribute('aria-valuenow', '0');
+
+    this.pitchTrack.className = 'pitch-track';
+    const zero = document.createElement('span');
+    zero.className = 'pitch-zero';
+    this.pitchThumb.className = 'pitch-thumb';
+    this.pitchTrack.append(zero, this.pitchThumb);
+
+    this.pitchReadout.className = 'pitch-readout';
+    this.pitchReadout.textContent = '0%';
+    this.pitchEl.append(this.pitchTrack, this.pitchReadout);
+    deckHost.append(this.pitchEl);
+
+    let pointer: number | null = null;
+    const setFromEvent = (ev: PointerEvent) => {
+      const rect = this.pitchTrack.getBoundingClientRect();
+      const horizontal = rect.width > rect.height;
+      const ratio = horizontal
+        ? (ev.clientX - rect.left) / Math.max(1, rect.width) * 2 - 1
+        : (rect.bottom - ev.clientY) / Math.max(1, rect.height) * 2 - 1;
+      const bend = Math.max(-PITCH_RANGE, Math.min(PITCH_RANGE, ratio * PITCH_RANGE));
+      this.callbacks.onPitch(bend);
+    };
+
+    this.pitchEl.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0) return;
+      pointer = ev.pointerId;
+      this.pitchEl.setPointerCapture(ev.pointerId);
+      this.pitchEl.classList.add('is-down');
+      setFromEvent(ev);
+    });
+    this.pitchEl.addEventListener('pointermove', (ev) => {
+      if (ev.pointerId !== pointer) return;
+      setFromEvent(ev);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+      this.pitchEl.addEventListener(type, (ev) => {
+        if (ev.pointerId !== pointer) return;
+        pointer = null;
+        this.pitchEl.classList.remove('is-down');
+      });
+    }
+    this.pitchEl.addEventListener('dblclick', () => this.callbacks.onPitch(0));
+    this.pitchEl.addEventListener('wheel', (ev) => {
+      ev.preventDefault();
+      this.callbacks.onPitch(this.pitch - Math.sign(ev.deltaY) * .01);
+    }, { passive: false });
+    this.pitchEl.addEventListener('keydown', (ev) => {
+      const step = { ArrowRight: .01, ArrowUp: .01, ArrowLeft: -.01, ArrowDown: -.01 }[ev.key];
+      if (step === undefined && ev.key !== 'Home') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.callbacks.onPitch(step ? this.pitch + step : 0);
+    });
+  }
+
+  private buildPad({ bank, tool, name, turn, ink, icon }: Pad) {
     const pad = shape('g', { class: 'pad', role: 'button', tabindex: 0 });
     pad.style.setProperty('--ink', ink);
-    const id = `pad-${tool ?? 'back'}`, below = turn === 90, middle = turn * Math.PI / 180;
+    const id = `pad-b${bank}-${tool ?? 'back'}`, below = turn === 90, middle = turn * Math.PI / 180;
     const word = shape('text', { class: 'pad-name' });
     const along = shape('textPath', { href: `#${id}`, startOffset: '50%', 'text-anchor': 'middle' });
     along.textContent = name;
@@ -94,31 +352,175 @@ export class SideB {
         transform: `translate(${(64 * Math.cos(middle)).toFixed(1)} ${(64 * Math.sin(middle)).toFixed(1)}) scale(.86)`,
       }),
     );
-    this.svg.append(pad);
+    this.bankGroups[bank].append(pad);
+
     if (!tool) {
-      this.back = pad;
-      this.backName = along;
-      this.press(pad, () => this.callbacks.onBack());
+      this.backs.push({ pad, text: along });
+      this.bindStandardPad(pad, () => this.callbacks.onBack());
       return;
     }
+
     this.pads.set(tool, pad);
     pad.setAttribute('aria-label', name);
     pad.setAttribute('aria-pressed', 'false');
+
     const once = tool === 'rewind' || tool === 'drop';
     if (!once) {
       const [cx, cy] = at(86, turn + 19).split(' ');
-      pad.append(shape('circle', { class: 'pad-led', cx, cy, r: 2.3 }));
+      const led = shape('circle', { class: 'pad-led', cx, cy, r: 2.3 });
+      pad.append(led);
+      if (tool === 'rec') this.recDot = led;
     }
     if (tool === 'drop') pad.append(this.riseArc);
-    this.press(pad, () => {
+    if (tool === 'loop') {
+      this.loopLabel = along;
+      this.bindLoopRollPad(pad);
+      return;
+    }
+    if (tool === 'siren') {
+      this.bindSirenPad(pad);
+      return;
+    }
+    if (tool === 'rec') {
+      this.bindRecPad(pad);
+      return;
+    }
+
+    this.bindStandardPad(pad, () => {
       const was = this.active.has(tool);
       this.callbacks.onTool(tool, once || !was);
       return was || once ? undefined : () => this.callbacks.onTool(tool, false);
     });
   }
 
+  /** Loop pad: tap toggles 2-beat loop; drag while holding tightens 2 → 1 → ½ → ¼ → ⅛ slip-roll! */
+  private bindLoopRollPad(pad: SVGGElement) {
+    let touch: { id: number; x: number; y: number; time: number; was: boolean; rolled: boolean; lastIdx: number } | undefined;
+    let touched = -Infinity;
+
+    pad.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0 || touch) return;
+      touched = ev.timeStamp;
+      pad.classList.add('is-down');
+      pad.setPointerCapture(ev.pointerId);
+      const was = this.active.has('loop');
+      touch = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, time: ev.timeStamp, was, rolled: false, lastIdx: 0 };
+      if (!was) this.callbacks.onTool('loop', true);
+    });
+
+    pad.addEventListener('pointermove', (ev) => {
+      if (!touch || ev.pointerId !== touch.id) return;
+      const dist = Math.hypot(ev.clientX - touch.x, ev.clientY - touch.y);
+      if (dist < 14) return;
+      touch.rolled = true;
+      // Drag further from press point to tighten roll subdivision: 1 -> 1/2 -> 1/4 -> 1/8
+      const idx = Math.min(ROLL_SIZES.length - 1, Math.max(1, Math.floor((dist - 10) / 22) + 1));
+      if (idx !== touch.lastIdx) {
+        touch.lastIdx = idx;
+        this.callbacks.onRoll(ROLL_SIZES[idx]);
+      }
+    });
+
+    const lift = (ev: PointerEvent) => {
+      if (!touch || ev.pointerId !== touch.id) return;
+      const { time, was, rolled } = touch;
+      touch = undefined;
+      touched = ev.timeStamp;
+      pad.classList.remove('is-down');
+      if (rolled || (!was && ev.timeStamp - time > HOLD_MS)) {
+        this.callbacks.onTool('loop', false);
+      } else if (was) {
+        this.callbacks.onTool('loop', false);
+      }
+    };
+    window.addEventListener('pointerup', lift);
+    window.addEventListener('pointercancel', lift);
+
+    pad.addEventListener('click', (ev) => {
+      if (ev.timeStamp - touched > 600) this.callbacks.onTool('loop', !this.active.has('loop'));
+    });
+    pad.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      ev.preventDefault();
+      if (!ev.repeat) this.callbacks.onTool('loop', !this.active.has('loop'));
+    });
+  }
+
+  /** Siren pad: always momentary — hold to wail into Echo, drag to bend pitch & wobble speed! */
+  private bindSirenPad(pad: SVGGElement) {
+    let touch: { id: number; x: number; y: number } | undefined;
+    pad.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0 || touch) return;
+      touch = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+      pad.classList.add('is-down');
+      pad.setPointerCapture(ev.pointerId);
+      this.callbacks.onTool('siren', true);
+    });
+    pad.addEventListener('pointermove', (ev) => {
+      if (!touch || ev.pointerId !== touch.id) return;
+      const bend = Math.max(-1, Math.min(1, ((touch.y - ev.clientY) + (ev.clientX - touch.x) * .5) / 70));
+      this.callbacks.onSirenBend(bend);
+    });
+    const lift = (ev: PointerEvent) => {
+      if (!touch || ev.pointerId !== touch.id) return;
+      touch = undefined;
+      pad.classList.remove('is-down');
+      this.callbacks.onTool('siren', false);
+    };
+    window.addEventListener('pointerup', lift);
+    window.addEventListener('pointercancel', lift);
+    pad.addEventListener('keydown', (ev) => {
+      if ((ev.key === 'Enter' || ev.key === ' ') && !ev.repeat) {
+        ev.preventDefault();
+        this.callbacks.onTool('siren', true);
+      }
+    });
+    pad.addEventListener('keyup', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') this.callbacks.onTool('siren', false);
+    });
+  }
+
+  /** Rec pad: tap toggles 1-bar mosaic river drum overdub; hold >520ms or double-click clears loop. */
+  private bindRecPad(pad: SVGGElement) {
+    let touch: { id: number; timer?: ReturnType<typeof setTimeout>; cleared: boolean } | undefined;
+    let touched = -Infinity;
+
+    pad.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0 || touch) return;
+      touched = ev.timeStamp;
+      pad.classList.add('is-down');
+      if (ev.pointerType !== 'mouse') pad.setPointerCapture(ev.pointerId);
+      const entry = { id: ev.pointerId, cleared: false, timer: undefined as ReturnType<typeof setTimeout> | undefined };
+      entry.timer = setTimeout(() => {
+        entry.cleared = true;
+        this.callbacks.onOverdubClear();
+      }, CLEAR_MS);
+      touch = entry;
+    });
+    const lift = (ev: PointerEvent) => {
+      if (!touch || ev.pointerId !== touch.id) return;
+      clearTimeout(touch.timer);
+      const cleared = touch.cleared;
+      touch = undefined;
+      touched = ev.timeStamp;
+      pad.classList.remove('is-down');
+      if (!cleared) this.callbacks.onTool('rec', !this.active.has('rec'));
+    };
+    window.addEventListener('pointerup', lift);
+    window.addEventListener('pointercancel', lift);
+    pad.addEventListener('dblclick', () => this.callbacks.onOverdubClear());
+    pad.addEventListener('click', (ev) => {
+      if (ev.timeStamp - touched > 600) this.callbacks.onTool('rec', !this.active.has('rec'));
+    });
+    pad.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      ev.preventDefault();
+      if (!ev.repeat) this.callbacks.onTool('rec', !this.active.has('rec'));
+    });
+  }
+
   /** A tap switches. What a longer touch has switched on ends when the finger lifts. */
-  private press(pad: SVGGElement, act: () => (() => void) | void) {
+  private bindStandardPad(pad: SVGGElement, act: () => (() => void) | void) {
     let touch: { id: number; time: number; letGo: (() => void) | void } | undefined;
     let touched = -Infinity;
     pad.addEventListener('pointerdown', (ev) => {
@@ -139,7 +541,6 @@ export class SideB {
     };
     window.addEventListener('pointerup', lift);
     window.addEventListener('pointercancel', lift);
-    // Screen readers click without touching.
     pad.addEventListener('click', (ev) => {
       if (ev.timeStamp - touched > 600) act();
     });
@@ -159,96 +560,205 @@ export class SideB {
       shape('circle', { r: 36, class: 'knob-rim' }), grip, shape('circle', { r: 30, class: 'knob-top' }),
       shape('path', { class: 'knob-mark', d: 'M0-33V-22' }),
     );
-    const name = shape('text', { class: 'knob-name', y: 1.5, 'text-anchor': 'middle' });
-    name.textContent = 'Filter';
+    this.knobName.textContent = 'Filter';
     const [lowX, lowY] = at(TRACK_RADIUS, -90 - SWEEP).split(' ');
     const [highX, highY] = at(TRACK_RADIUS, -90 + SWEEP).split(' ');
     this.knob.append(
       shape('circle', { r: 47, fill: 'transparent' }),
       shape('path', { class: 'knob-track', d: arc(TRACK_RADIUS, -90 - SWEEP, -90 + SWEEP) }),
+      this.otherSwing,
       this.swing,
       shape('circle', { class: 'knob-end', cx: lowX, cy: lowY, r: 2 }),
       shape('circle', { class: 'knob-end', cx: highX, cy: highY, r: 2 }),
       shape('circle', { class: 'knob-middle', cy: -TRACK_RADIUS, r: 2.2 }),
-      this.knobFace, name, this.knobState,
+      this.knobFace,
+      this.knobPips[0],
+      this.knobPips[1],
+      this.knobName,
+      this.knobState,
     );
-    this.knob.setAttribute('aria-label', 'Filter');
+    this.knob.setAttribute('aria-label', 'Filter / Phaser');
     this.svg.append(this.knob, this.counts);
 
-    // Drag up or right for highs, down or left for lows, with a smooth pull across the centre.
-    let hand: { id: number; x: number; y: number; start: number } | undefined;
+    const sweepRad = SWEEP * Math.PI / 180;
+    let hand: { id: number; x: number; y: number; cx: number; cy: number; lastAngle: number; accum: number; moved: boolean; armed: boolean } | undefined;
+    let lastTap = 0;
     this.knob.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || hand) return;
-      hand = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, start: this.filter };
+      const rect = this.svg.getBoundingClientRect();
+      const cx = rect.left + rect.width * .5;
+      const cy = rect.top + rect.height * .5;
+      const start = this.knobMode === 'filter' ? this.filter : this.phaser;
+      const r = Math.hypot(ev.clientX - cx, ev.clientY - cy);
+      hand = {
+        id: ev.pointerId,
+        x: ev.clientX,
+        y: ev.clientY,
+        cx,
+        cy,
+        lastAngle: Math.atan2(ev.clientY - cy, ev.clientX - cx),
+        accum: start * sweepRad,
+        moved: false,
+        armed: r >= 8,
+      };
       this.knob.setPointerCapture(ev.pointerId);
       this.knob.classList.add('is-down');
     });
     this.knob.addEventListener('pointermove', (ev) => {
       if (ev.pointerId !== hand?.id) return;
-      const throwPx = Math.max(96, Math.min(150, this.svg.getBoundingClientRect().width * .45));
-      const delta = ((ev.clientX - hand.x) - (ev.clientY - hand.y)) / throwPx;
-      this.turnTo(hand.start + delta);
+      const dist = Math.hypot(ev.clientX - hand.x, ev.clientY - hand.y);
+      if (dist > 6) hand.moved = true;
+      if (!hand.moved) return;
+      const dx = ev.clientX - hand.cx, dy = ev.clientY - hand.cy;
+      if (Math.hypot(dx, dy) < 8) {
+        hand.armed = false;
+        return;
+      }
+      const angle = Math.atan2(dy, dx);
+      if (!hand.armed) {
+        hand.lastAngle = angle;
+        hand.armed = true;
+        return;
+      }
+      let delta = angle - hand.lastAngle;
+      if (delta > Math.PI) delta -= Math.PI * 2;
+      if (delta < -Math.PI) delta += Math.PI * 2;
+      hand.lastAngle = angle;
+      hand.accum = Math.max(-sweepRad, Math.min(sweepRad, hand.accum + delta));
+      this.turnTo(hand.accum / sweepRad);
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
       this.knob.addEventListener(type, (ev) => {
         if (ev.pointerId !== hand?.id) return;
+        const wasTap = type === 'pointerup' && !hand.moved;
         hand = undefined;
         this.knob.classList.remove('is-down');
+        if (wasTap) {
+          const now = ev.timeStamp;
+          if (now - lastTap < 300) {
+            // Double-tap resets current knob value to 0
+            this.turnTo(0);
+            lastTap = 0;
+          } else {
+            lastTap = now;
+            this.toggleKnobMode();
+          }
+        }
       });
     }
-    this.knob.addEventListener('dblclick', () => this.turnTo(0));
     this.knob.addEventListener('wheel', (ev) => {
       ev.preventDefault();
-      this.turnTo(this.filter - Math.sign(ev.deltaY) * .08);
+      const cur = this.knobMode === 'filter' ? this.filter : this.phaser;
+      this.turnTo(cur - Math.sign(ev.deltaY) * .08);
     }, { passive: false });
     this.knob.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        this.toggleKnobMode();
+        return;
+      }
       const step = { ArrowRight: .1, ArrowUp: .1, ArrowLeft: -.1, ArrowDown: -.1 }[ev.key];
       if (step === undefined && ev.key !== 'Home') return;
       ev.preventDefault();
       ev.stopPropagation();
-      this.turnTo(step ? Math.round((this.filter + step) * 10) / 10 : 0);
+      const cur = this.knobMode === 'filter' ? this.filter : this.phaser;
+      this.turnTo(step ? Math.round((cur + step) * 10) / 10 : 0);
     });
   }
 
   private turnTo(turn: number) {
     const next = Math.abs(turn) < DETENT ? 0 : Math.max(-1, Math.min(1, turn));
-    if (next !== this.filter) this.callbacks.onFilter(next);
+    if (this.knobMode === 'filter') {
+      if (next !== this.filter) this.callbacks.onFilter(next);
+    } else if (next !== this.phaser) {
+      this.callbacks.onPhaser(next);
+    }
   }
 
-  /** The names of what is not the same in every language. */
-  translate(back: string, low: string, high: string, open: string, reset: string) {
-    this.backName!.textContent = back;
-    this.back!.setAttribute('aria-label', back);
-    this.resetBtn.textContent = reset;
-    this.words = { low, high, open };
-    this.describe();
+  translate(words: SideBWords) {
+    this.words = words;
+    for (const { pad, text } of this.backs) {
+      text.textContent = words.back;
+      pad.setAttribute('aria-label', words.back);
+    }
+    this.resetBtn.textContent = words.reset;
+    this.pitchEl.setAttribute('aria-label', words.pitchLabel);
+    this.bankButtons[0].setAttribute('aria-label', `${words.bankLabel} I`);
+    this.bankButtons[1].setAttribute('aria-label', `${words.bankLabel} II`);
+    this.cueButtons.forEach((btn, i) => {
+      btn.setAttribute('aria-label', `${words.cueLabel} ${i + 1}`);
+    });
+    this.renderKnob();
   }
 
-  private words = { low: '', high: '', open: '' };
+  private renderKnob() {
+    const isFilter = this.knobMode === 'filter';
+    const val = isFilter ? this.filter : this.phaser;
+    const otherVal = isFilter ? this.phaser : this.filter;
+    const percent = Math.round(val * 100);
 
-  private describe() {
-    const { low, high, open } = this.words, percent = Math.round(this.filter * 100);
+    this.knobName.textContent = isFilter ? 'Filter' : 'Phaser';
+    this.knobFace.style.transform = `rotate(${(val * SWEEP).toFixed(1)}deg)`;
+    this.swing.setAttribute('d', val ? arc(TRACK_RADIUS, -90, -90 + val * SWEEP) : '');
+    this.otherSwing.setAttribute('d', otherVal ? arc(TRACK_RADIUS + 3.6, -90, -90 + otherVal * SWEEP) : '');
+
+    const { low, high, open, phaserSlow, phaserFast, phaserOff } = this.words;
+    const neg = isFilter ? low : phaserSlow;
+    const pos = isFilter ? high : phaserFast;
+    const zero = isFilter ? open : phaserOff;
+
     this.knob.setAttribute('aria-valuenow', String(percent));
-    this.knob.setAttribute('aria-valuetext', percent ? `${percent < 0 ? low : high} ${Math.abs(percent)} %` : open);
-    this.knobState.textContent = percent ? (percent < 0 ? low : high) : open;
+    this.knob.setAttribute('aria-valuetext', `${this.knobName.textContent}: ${percent ? `${percent < 0 ? neg : pos} ${Math.abs(percent)}%` : zero}`);
+    this.knobState.textContent = percent ? (percent < 0 ? neg : pos) : zero;
     this.knobState.classList.toggle('is-turned', percent !== 0);
   }
 
-  /** Show which tools are in use, and where the filter stands. */
-  show(uses: (tool: Tool) => boolean, filter: number) {
+  /** Sync every pad, bank indicator, knob arc, hot cue pin, and pitch fader thumb. */
+  show(state: SideBState) {
     for (const [tool, pad] of this.pads) {
-      const on = uses(tool);
+      const on = state.uses(tool);
       if (on) this.active.add(tool);
       else this.active.delete(tool);
       pad.setAttribute('aria-pressed', String(on));
     }
-    this.filter = filter;
-    this.knobFace.style.transform = `rotate(${(filter * SWEEP).toFixed(1)}deg)`;
-    this.swing.setAttribute('d', filter ? arc(TRACK_RADIUS, -90, -90 + filter * SWEEP) : '');
-    this.describe();
+
+    if (this.loopLabel) {
+      this.loopLabel.textContent = state.uses('loop') ? ROLL_LABELS[state.rollSize] : 'Loop';
+    }
+
+    this.hasOverdub = state.hasOverdub;
+    this.pads.get('rec')?.classList.toggle('has-overdub', this.hasOverdub);
+    if (this.recDot) this.recDot.classList.toggle('is-recorded', this.hasOverdub);
+
+    // Show lit indicator dots on whichever bank has active FX or overdub
+    const b0Active = BANK_TOOLS[0].some((t) => state.uses(t));
+    const b1Active = BANK_TOOLS[1].some((t) => state.uses(t)) || state.hasOverdub;
+    this.bankButtons[0].classList.toggle('has-active', b0Active);
+    this.bankButtons[1].classList.toggle('has-active', b1Active);
+
+    // Hot cues
+    this.cueButtons.forEach((btn, i) => {
+      const set = state.cues[i] !== null;
+      btn.classList.toggle('is-set', set);
+      btn.setAttribute('aria-pressed', String(set));
+    });
+
+    // Pitch fader
+    this.pitch = state.pitch;
+    const pct = Math.round(state.pitch * 100);
+    const norm = (state.pitch / PITCH_RANGE + 1) * 50; // 0..100
+    this.pitchEl.style.setProperty('--pitch-pos', `${norm.toFixed(1)}%`);
+    this.pitchEl.classList.toggle('is-bent', state.pitch !== 0);
+    this.pitchEl.setAttribute('aria-valuenow', String(pct));
+    this.pitchReadout.textContent = pct === 0 ? '0%' : `${pct > 0 ? '+' : ''}${pct}%`;
+
+    // Dual-mode knob
+    this.filter = state.filter;
+    this.phaser = state.phaser;
+    this.renderKnob();
   }
 
-  /** Small lamps under the filter count the beats of the bar, and the Drop pad fills while it rises. */
+  /** Small lamps under the knob count the beats of the bar, and Drop fills while rising. */
   count({ count, rise }: MusicSyncState, meter: number) {
     if (this.counts.childElementCount !== meter) {
       this.counts.replaceChildren(...Array.from({ length: meter }, (_, i) => {

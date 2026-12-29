@@ -180,12 +180,14 @@ export class Deck {
     this.record = undefined;
   }
 
-  /** A few beats cut out of the record. Its end already sounds like what comes before its beginning. */
+  /** A few beats (or a tight sub-beat roll) cut out of the record with a seamless crossfade. */
   private piece({ loopStart, loopEnd }: Cut, { forward }: Sides): AudioBuffer {
     const { sampleRate, numberOfChannels } = forward;
-    const first = Math.round(loopStart * sampleRate), length = Math.round(loopEnd * sampleRate) - first;
+    const first = Math.min(forward.length - 2, Math.max(0, Math.round(loopStart * sampleRate)));
+    const end = Math.min(forward.length, Math.max(first + 64, Math.round(loopEnd * sampleRate)));
+    const length = end - first;
     const piece = this.ctx!.createBuffer(numberOfChannels, length, sampleRate);
-    const seam = Math.min(first, Math.round(SEAM * sampleRate));
+    const seam = Math.min(first, Math.floor(length * .18), Math.round(SEAM * sampleRate));
     for (let side = 0; side < numberOfChannels; side++) {
       const from = forward.getChannelData(side), to = piece.getChannelData(side);
       to.set(from.subarray(first, first + length));
@@ -198,7 +200,7 @@ export class Deck {
   }
 
   /** Let the needle down. The record then goes round until it is stopped. Takes over from what is playing. */
-  play(cut: Cut, position: number, rate: number, at: number, caught = false) {
+  play(cut: Cut, position: number, rate: number, at: number, caught = false, spinUp = false) {
     if (!this.ctx || !this.out || !this.record) return;
     const source = this.ctx.createBufferSource();
     source.buffer = caught ? this.piece(cut, this.record) : this.record.forward;
@@ -207,7 +209,12 @@ export class Deck {
       source.loopStart = cut.loopStart;
       source.loopEnd = cut.loopEnd;
     }
-    source.playbackRate.value = rate;
+    if (spinUp) {
+      source.playbackRate.setValueAtTime(Math.max(.08, rate * .14), at);
+      source.playbackRate.setTargetAtTime(rate, at, .075);
+    } else {
+      source.playbackRate.value = rate;
+    }
     const gain = this.ctx.createGain();
     gain.gain.value = 0;
     gain.gain.setTargetAtTime(1, at, .006);
@@ -218,6 +225,27 @@ export class Deck {
     if (this.groove) {
       this.groove.gain.gain.setTargetAtTime(0, at, .006);
       this.groove.source.stop(at + .06);
+    }
+    this.groove = { source, gain };
+  }
+
+  /** Play the record backwards smoothly at -1x speed for slip-reverse performance. */
+  playReverse(position: number, rate: number, at: number) {
+    if (!this.ctx || !this.out || !this.record) return;
+    const rev = this.reverseOf(this.record);
+    const source = this.ctx.createBufferSource();
+    source.buffer = rev;
+    source.loop = true;
+    source.playbackRate.value = rate;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(1, at, .008);
+    source.connect(gain).connect(this.out);
+    const offset = ((rev.duration - position) % rev.duration + rev.duration) % rev.duration;
+    source.start(at, offset);
+    if (this.groove) {
+      this.groove.gain.gain.setTargetAtTime(0, at, .008);
+      this.groove.source.stop(at + .07);
     }
     this.groove = { source, gain };
   }
@@ -235,6 +263,19 @@ export class Deck {
     gain.gain.cancelScheduledValues(now);
     gain.gain.setTargetAtTime(0, now + .16, .13);
     source.stop(now + 1.1);
+    this.groove = undefined;
+  }
+
+  /** Performative vinyl power-down brake: dramatic syrupy pitch dive while held. */
+  brakeHold() {
+    if (!this.groove || !this.ctx) return;
+    const { source, gain } = this.groove;
+    const now = this.ctx.currentTime;
+    source.playbackRate.cancelScheduledValues(now);
+    source.playbackRate.setTargetAtTime(.001, now, .22);
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setTargetAtTime(0, now + .48, .12);
+    source.stop(now + 1.25);
     this.groove = undefined;
   }
 

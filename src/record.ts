@@ -37,6 +37,13 @@ export interface Score {
 
 const PULSES = ['kick', 'accent', 'melody'] as const;
 
+/** Interpolate a beat position (integer or fractional) into recording seconds. */
+function beatTime(beats: number[], beat: number): number {
+  const clamped = Math.max(0, Math.min(beats.length - 1, beat));
+  const i = Math.min(beats.length - 2, Math.floor(clamped));
+  return beats[i] + (clamped - i) * (beats[i + 1] - beats[i]);
+}
+
 /**
  * A recording and its score. Positions run on without end, although the
  * record itself goes round and round between two bars.
@@ -45,7 +52,7 @@ export class Cut {
   readonly score: Score;
   readonly loopStart: number;
   readonly loopEnd: number;
-  /** The beats it goes round between. */
+  /** The beats it goes round between (may be fractional for tight beat rolls). */
   private from: number;
   private to: number;
 
@@ -53,15 +60,21 @@ export class Cut {
     this.score = score;
     this.from = from;
     this.to = to;
-    this.loopStart = Math.max(0, score.beats[from] - early);
-    this.loopEnd = this.loopStart + score.beats[to] - score.beats[from];
+    const startSec = beatTime(score.beats, from);
+    const endSec = beatTime(score.beats, to);
+    this.loopStart = Math.max(0, startSec - early);
+    this.loopEnd = this.loopStart + Math.max(.04, endSec - startSec);
   }
 
-  /** The same record, caught in the few beats around this position. It turns back just before a note begins. */
+  /** The same record, caught in the few beats (or sub-beat roll) around this position. */
   caught(position: number, beats: number): Cut {
     const last = this.score.beats.length - 1;
-    const from = Math.min(last - beats, Math.max(0, Math.floor(this.beatAt(this.wrap(position)))));
-    return new Cut(this.score, from, from + beats, .025);
+    const current = this.beatAt(this.wrap(position));
+    const grid = beats >= 1 ? 1 : beats;
+    const snapped = Math.floor(current / grid) * grid;
+    const from = Math.min(last - beats, Math.max(0, snapped));
+    const early = beats >= 1 ? .025 : Math.min(.012, beats * .02);
+    return new Cut(this.score, from, from + beats, early);
   }
 
   get span(): number {
