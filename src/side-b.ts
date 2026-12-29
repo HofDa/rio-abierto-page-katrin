@@ -140,13 +140,15 @@ export class SideB {
   private cueButtons: HTMLButtonElement[] = [];
   private bankButtons: [HTMLButtonElement, HTMLButtonElement];
   private resetBtn = document.createElement('button');
+  private resetLabel = document.createElement('span');
 
   // Unified DJ control strip below the turntable (Speed/Pitch, Bank I/II, Hot Cues 1/2/3, Reset)
   private consoleEl = document.createElement('div');
   private pitchEl = document.createElement('div');
+  private pitchSlider = document.createElement('div');
   private pitchTrack = document.createElement('div');
   private pitchThumb = document.createElement('div');
-  private pitchReadout = document.createElement('span');
+  private pitchReadout = document.createElement('button');
 
   private bank: Bank = 0;
   private knobMode: KnobMode = 'filter';
@@ -169,9 +171,13 @@ export class SideB {
     host.append(this.svg);
 
     // Unified hardware DJ control strip directly below the turntable on Side B:
-    // Speed (Pitch fader) · Bank (I / II) · Hot Cues (1 2 3) · Reset
+    // Row 1 (or left): Speed (Pitch fader + 0% snap readout)
+    // Row 2 (or right): Bank (I / II) · Hot Cues (1 2 3) · Reset
     this.consoleEl.className = 'dj-console';
     this.buildPitchFader(this.consoleEl);
+
+    const padsRow = document.createElement('div');
+    padsRow.className = 'dj-pads';
 
     const bankWrap = document.createElement('div');
     bankWrap.className = 'bank-switch';
@@ -190,9 +196,15 @@ export class SideB {
 
     this.resetBtn.type = 'button';
     this.resetBtn.className = 'mix-reset';
+    this.resetBtn.disabled = true;
+    const resetIcon = shape('svg', { viewBox: '-10 -10 20 20', 'aria-hidden': 'true' });
+    resetIcon.append(shape('path', { d: 'M-6.5 -1.5A6.8 6.8 0 1 1 -4.8 5.2M-6.8 -6.5V-1.2H-1.5' }));
+    this.resetLabel.className = 'mix-reset-label';
+    this.resetBtn.append(resetIcon, this.resetLabel);
     this.resetBtn.addEventListener('click', () => this.callbacks.onReset());
 
-    this.consoleEl.append(bankWrap, cueBar, this.resetBtn);
+    padsRow.append(bankWrap, cueBar, this.resetBtn);
+    this.consoleEl.append(padsRow);
     deckHost.append(this.consoleEl);
 
     this.setBank(0, false);
@@ -242,31 +254,54 @@ export class SideB {
     btn.className = 'cue-btn';
     btn.style.setProperty('--cue', CUE_COLORS[slot]);
     btn.textContent = String(slot + 1);
+    let pointer: number | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cleared = false;
+    let touched = -Infinity;
 
-    btn.addEventListener('pointerdown', (ev) => {
-      if (ev.button !== 0) return;
-      cleared = false;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        cleared = true;
-        this.callbacks.onCueClear(slot);
-      }, CLEAR_MS);
-    });
-    const end = () => {
+    const cleanup = () => {
       clearTimeout(timer);
       timer = undefined;
+      pointer = null;
+      btn.classList.remove('is-down', 'is-clearing');
     };
-    btn.addEventListener('pointerup', end);
-    btn.addEventListener('pointercancel', end);
-    btn.addEventListener('pointerleave', end);
-    btn.addEventListener('click', () => {
-      if (cleared) {
-        cleared = false;
-        return;
+
+    btn.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0 || pointer !== null) return;
+      pointer = ev.pointerId;
+      touched = ev.timeStamp;
+      cleared = false;
+      btn.classList.add('is-down');
+      if (ev.pointerType !== 'mouse') btn.setPointerCapture(ev.pointerId);
+      // Only arm hold-to-clear when a pin is actually set so setting an empty cue never misfires.
+      if (btn.classList.contains('is-set')) {
+        btn.classList.add('is-clearing');
+        timer = setTimeout(() => {
+          cleared = true;
+          btn.classList.remove('is-clearing');
+          this.callbacks.onCueClear(slot);
+        }, CLEAR_MS);
       }
-      this.callbacks.onCue(slot);
+    });
+    btn.addEventListener('pointerup', (ev) => {
+      if (ev.pointerId !== pointer) return;
+      const wasCleared = cleared;
+      touched = ev.timeStamp;
+      const rect = btn.getBoundingClientRect();
+      const inside = ev.clientX >= rect.left - 20 && ev.clientX <= rect.right + 20
+        && ev.clientY >= rect.top - 20 && ev.clientY <= rect.bottom + 20;
+      cleanup();
+      if (!wasCleared && inside) this.callbacks.onCue(slot);
+    });
+    for (const type of ['pointercancel', 'lostpointercapture'] as const) {
+      btn.addEventListener(type, (ev) => {
+        if (ev.pointerId !== pointer) return;
+        cleanup();
+      });
+    }
+    btn.addEventListener('click', (ev) => {
+      // Keyboard activation (Enter / Space) or screen-reader click without preceding pointer event.
+      if (ev.timeStamp - touched > 600) this.callbacks.onCue(slot);
     });
     btn.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
@@ -277,21 +312,33 @@ export class SideB {
 
   private buildPitchFader(deckHost: HTMLElement) {
     this.pitchEl.className = 'pitch-fader';
-    this.pitchEl.setAttribute('role', 'slider');
-    this.pitchEl.tabIndex = 0;
-    this.pitchEl.setAttribute('aria-valuemin', '-16');
-    this.pitchEl.setAttribute('aria-valuemax', '16');
-    this.pitchEl.setAttribute('aria-valuenow', '0');
+
+    this.pitchSlider.className = 'pitch-slider';
+    this.pitchSlider.setAttribute('role', 'slider');
+    this.pitchSlider.tabIndex = 0;
+    this.pitchSlider.setAttribute('aria-valuemin', '-16');
+    this.pitchSlider.setAttribute('aria-valuemax', '16');
+    this.pitchSlider.setAttribute('aria-valuenow', '0');
 
     this.pitchTrack.className = 'pitch-track';
+    const minus = document.createElement('span');
+    minus.className = 'pitch-tick pitch-tick-minus';
     const zero = document.createElement('span');
     zero.className = 'pitch-zero';
+    const plus = document.createElement('span');
+    plus.className = 'pitch-tick pitch-tick-plus';
     this.pitchThumb.className = 'pitch-thumb';
-    this.pitchTrack.append(zero, this.pitchThumb);
+    this.pitchTrack.append(minus, zero, plus, this.pitchThumb);
+    this.pitchSlider.append(this.pitchTrack);
 
+    this.pitchReadout.type = 'button';
     this.pitchReadout.className = 'pitch-readout';
     this.pitchReadout.textContent = '0%';
-    this.pitchEl.append(this.pitchTrack, this.pitchReadout);
+    this.pitchReadout.addEventListener('click', () => {
+      if (this.pitch !== 0) this.callbacks.onPitch(0);
+    });
+
+    this.pitchEl.append(this.pitchSlider, this.pitchReadout);
     deckHost.append(this.pitchEl);
 
     let pointer: number | null = null;
@@ -305,30 +352,30 @@ export class SideB {
       this.callbacks.onPitch(bend);
     };
 
-    this.pitchEl.addEventListener('pointerdown', (ev) => {
+    this.pitchSlider.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0) return;
       pointer = ev.pointerId;
-      this.pitchEl.setPointerCapture(ev.pointerId);
+      this.pitchSlider.setPointerCapture(ev.pointerId);
       this.pitchEl.classList.add('is-down');
       setFromEvent(ev);
     });
-    this.pitchEl.addEventListener('pointermove', (ev) => {
+    this.pitchSlider.addEventListener('pointermove', (ev) => {
       if (ev.pointerId !== pointer) return;
       setFromEvent(ev);
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-      this.pitchEl.addEventListener(type, (ev) => {
+      this.pitchSlider.addEventListener(type, (ev) => {
         if (ev.pointerId !== pointer) return;
         pointer = null;
         this.pitchEl.classList.remove('is-down');
       });
     }
-    this.pitchEl.addEventListener('dblclick', () => this.callbacks.onPitch(0));
-    this.pitchEl.addEventListener('wheel', (ev) => {
+    this.pitchSlider.addEventListener('dblclick', () => this.callbacks.onPitch(0));
+    this.pitchSlider.addEventListener('wheel', (ev) => {
       ev.preventDefault();
       this.callbacks.onPitch(this.pitch - Math.sign(ev.deltaY) * .01);
     }, { passive: false });
-    this.pitchEl.addEventListener('keydown', (ev) => {
+    this.pitchSlider.addEventListener('keydown', (ev) => {
       const step = { ArrowRight: .01, ArrowUp: .01, ArrowLeft: -.01, ArrowDown: -.01 }[ev.key];
       if (step === undefined && ev.key !== 'Home') return;
       ev.preventDefault();
@@ -683,8 +730,12 @@ export class SideB {
       text.textContent = words.back;
       pad.setAttribute('aria-label', words.back);
     }
-    this.resetBtn.textContent = words.reset;
-    this.pitchEl.setAttribute('aria-label', words.pitchLabel);
+    this.resetLabel.textContent = words.reset;
+    this.resetBtn.setAttribute('aria-label', words.reset);
+    this.resetBtn.title = words.reset;
+    this.pitchSlider.setAttribute('aria-label', words.pitchLabel);
+    this.pitchReadout.setAttribute('aria-label', `${words.pitchLabel} 0%`);
+    this.pitchReadout.title = `${words.pitchLabel} → 0%`;
     this.bankButtons[0].setAttribute('aria-label', `${words.bankLabel} I`);
     this.bankButtons[1].setAttribute('aria-label', `${words.bankLabel} II`);
     this.cueButtons.forEach((btn, i) => {
@@ -751,8 +802,13 @@ export class SideB {
     const norm = (state.pitch / PITCH_RANGE + 1) * 50; // 0..100
     this.pitchEl.style.setProperty('--pitch-pos', `${norm.toFixed(1)}%`);
     this.pitchEl.classList.toggle('is-bent', state.pitch !== 0);
-    this.pitchEl.setAttribute('aria-valuenow', String(pct));
+    this.pitchSlider.setAttribute('aria-valuenow', String(pct));
     this.pitchReadout.textContent = pct === 0 ? '0%' : `${pct > 0 ? '+' : ''}${pct}%`;
+    this.pitchReadout.disabled = state.pitch === 0;
+
+    // Reset button stays mounted (no layout shift under a sliding finger), lit when mixing
+    this.resetBtn.disabled = !state.isMixing;
+    this.resetBtn.classList.toggle('is-active', state.isMixing);
 
     // Dual-mode knob
     this.filter = state.filter;
